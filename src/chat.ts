@@ -17,11 +17,11 @@ export function registerChat(
   ) => Promise<void>,
 ) {
   const key = Buffer.from(store.fingerprint("customer-links:v1"), "hex");
-  function grant(id: string) {
+  function grant(id: string, epoch: number) {
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", key, iv);
     const payload = cipher.update(
-      JSON.stringify({ id, expires: now().getTime() + 86400000 }),
+      JSON.stringify({ id, epoch, expires: now().getTime() + 86400000 }),
     );
     return Buffer.concat([
       iv,
@@ -42,7 +42,8 @@ export function registerChat(
           cipher.final(),
         ]).toString(),
       );
-      if (pass.expires > now().getTime()) return pass.id as string;
+      if (pass.expires > now().getTime())
+        return pass as { id: string; epoch: number };
     } catch {
       return;
     }
@@ -56,21 +57,21 @@ export function registerChat(
       (await store.suppressed(s.contact))
     )
       return res.code(404).send();
-    return { token: grant(id) };
+    return { token: grant(id, s.linkEpoch ?? 0) };
   });
-  chat.addHook("onRequest", async (req, res) => {
-    res
-      .header("Cache-Control", "no-store")
-      .header("Referrer-Policy", "no-referrer")
-      .header(
-        "Content-Security-Policy",
-        "default-src 'self'; base-uri 'none'; frame-ancestors 'none'",
-      );
-    if (
-      req.headers.origin &&
-      req.headers.origin !== "http://" + req.headers.host
-    )
-      return res.code(403).send();
+
+  desk.post("/desk/revoke", async (req, res) => {
+    const { id } = z.object({ id: z.uuid() }).parse(req.body);
+    const s = await store.get(id);
+    if (!s || s.tenant !== tenant) return res.code(404).send();
+    s.linkEpoch = (s.linkEpoch ?? 0) + 1;
+    s.history.push({
+      at: now().getTime(),
+      role: "system",
+      text: "Previous customer links revoked",
+    });
+    await store.save(s);
+    return { ok: true };
   });
   for (const [path, file, mime] of [
     ["/", "chat.html", "text/html"],
@@ -96,10 +97,12 @@ export function registerChat(
       .strict()
       .safeParse(req.body);
     if (!body.success) return res.code(400).send();
-    const id = verify(body.data.token);
+    const pass = verify(body.data.token);
+    const id = pass?.id;
     if (!id) return res.code(403).send();
     let s = await store.get(id);
-    if (!s || s.tenant !== tenant) return res.code(403).send();
+    if (!s || s.tenant !== tenant || pass.epoch !== (s.linkEpoch ?? 0))
+      return res.code(403).send();
     if (body.data.language && !body.data.text) {
       await changeLanguage(id, body.data.language);
       s = (await store.get(id))!;

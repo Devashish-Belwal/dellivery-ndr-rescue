@@ -66,14 +66,15 @@ export function normalize(text: string) {
 }
 const days = [
   /\btoday\b|\baaj\b|आज|இன்று|innaiku/i,
-  /\btomorrow\b|\btmrw?\b|\bkal\b|कल|நாளை|naalai|naaliku/i,
+  /\btomorrow\b|\btmrw?|tomorow|tomorrow\b|\bkal\b|कल|நாளை|naalai|naaliku/i,
   /day after tomorrow|parso|परसों|மறுநாள்|marunaal/i,
   /in (?:3|three) days|तीन दिन बाद|மூன்று நாட்களில்/i,
 ];
 const slots = {
   morning: /morning|subah|सुबह|காலை|kaalai/i,
-  afternoon: /afternoon|dopahar|दोपहर|மதியம்|mathiyam/i,
-  evening: /evening|shaam|शाम|மாலை|maalai/i,
+  afternoon:
+    /after lunch|lunch ?time|noon|afternoon|dopahar|dopaher|dopehar|दोपहर|மதியம்|mathiyam/i,
+  evening: /evening|shaam|sham|शाम|மாலை|maalai/i,
 };
 export const askTime = {
   en: [
@@ -102,6 +103,16 @@ export function schedule(text: string, now: Date, draft: Draft = {}) {
     /\bnahi (?:tha|thi|the)\b|\b(?:was|were) not (?:home|available)\b/gi,
     "",
   );
+  // A negated first clause can be replaced by an explicit, complete alternative.
+  const alternative = text.match(
+    /^(?:kal|aaj|parso|tomorrow|today|कल|आज)\s+(?:nahi|nahin|नहीं|doesn't work)[,;]\s*(.+)$/i,
+  );
+  if (
+    alternative &&
+    days.some((d) => d.test(alternative[1])) &&
+    Object.values(slots).some((re) => re.test(alternative[1]))
+  )
+    text = alternative[1];
   const invalid = () => ({ draft: {} as Draft, prompt: 2 });
   const all = Array.from({ length: 4 }, (_, i) => dateAt(now, i));
   const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
@@ -113,13 +124,35 @@ export function schedule(text: string, now: Date, draft: Draft = {}) {
       : [],
   );
   if (days[2].test(text) && !offsets.includes(2)) offsets.push(2);
+  const weekdays = [
+    /\bsun(day)?\b|रविवार|ஞாயிறு/i,
+    /\bmon(day)?\b|सोमवार|திங்கள்/i,
+    /\btue(sday)?\b|मंगलवार|செவ்வாய்/i,
+    /\bwed(nesday)?\b|बुधवार|புதன்/i,
+    /\bthu(rsday)?\b|गुरुवार|வியாழன்/i,
+    /\bfri(day)?\b|शुक्रवार|வெள்ளி/i,
+    /\bsat(urday)?\b|शनिवार|சனி/i,
+  ];
+  for (const [n, pattern] of weekdays.entries())
+    if (pattern.test(text)) {
+      const offset = all.findIndex((d) => new Date(d).getUTCDay() === n);
+      if (offset < 0) return invalid();
+      if (!offsets.includes(offset)) offsets.push(offset);
+    }
+  if (
+    (text.match(/\d{4}-\d{2}-\d{2}/g)?.length ?? 0) > 1 ||
+    /next week|last week|next (?:mon|tue|wed|thu|fri|sat|sun)|yesterday|नहीं|நேற்று/i.test(
+      text,
+    )
+  )
+    return invalid();
   const matches = (Object.keys(slots) as (keyof typeof slots)[]).filter((k) =>
     slots[k].test(text),
   );
   if (
     offsets.length + Number(!!explicit) > 1 ||
     matches.length > 1 ||
-    /\b(?:no|not|don't|cancel|nahi|yesterday|sunday)\b|मत |வேண்டாம்|रविवार|ஞாயிறு/i.test(
+    /\b(?:no(?! idea)|not|don't|cancel|nahi|yesterday|sunday)\b|मत |வேண்டாம்|रविवार|ஞாயிறு/i.test(
       text,
     )
   )

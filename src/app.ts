@@ -1,3 +1,4 @@
+import { authorize, protect } from "./security.ts";
 import { registerChat } from "./chat.ts";
 import { predict, responses } from "./intent.ts";
 import { parseAddress, addressCopy } from "./address.ts";
@@ -35,6 +36,8 @@ export type Session = {
   created: number;
   history: { at: number; role: string; text: string }[];
   pending?: Proposal & { id: string; response: string };
+  linkEpoch?: number;
+  misses?: number;
   owner?: boolean;
   reminded?: boolean;
   outcome?: string;
@@ -90,8 +93,15 @@ function initialQuestion(reason: string, locale: Language) {
   return opening;
 }
 const optOut =
-  /^(stop[.!]?|stop bhejna band karo|unsubscribe)$|\b(?:stop (?:contacting|messaging|texting)|do not contact|don't message) me\b|मैसेज बंद करो|செய்தி அனுப்ப வேண்டாம்/i;
-async function handle(s: Session, text: string, now: Date, tms: Tms) {
+  /^(stop[.!]?|stop bhejna band karo|unsubscribe|please stop|stop please|remove me|opt out)$|\b(?:stop (?:contacting|messaging|texting)|do not contact|don't message) me\b|messages? band karo|मैसेज बंद करो|संदेश मत भेज|संदेश बंद|मुझे मैसेज मत|தொடர்பு கொள்ள வேண்டாம்|செய்தி அனுப்ப வேண்டாம்/i;
+import type { Reasoner } from "./semantic.ts";
+async function handle(
+  s: Session,
+  text: string,
+  now: Date,
+  tms: Tms,
+  reason?: Reasoner,
+) {
   text = normalize(text);
   s.locale = language(text, s.locale);
   const words = copy[s.locale];
@@ -128,9 +138,14 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
   s.proposal = undefined;
   const draft = s.draft;
   s.draft = undefined;
+  const previousMisses = s.misses ?? 0;
+  s.misses = 0;
   const intent = predict(text);
   const answers = responses[s.locale];
-  if (intent === "handoff") {
+  if (
+    intent === "handoff" ||
+    /மேலாளர|பிரதிநிதி|सुपरवाइजर|मैनेजर से|अधिकारी से/i.test(text)
+  ) {
     s.owner = true;
     return reply(answers[0]);
   }
@@ -144,18 +159,77 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
     /discount|refund|छूट|தள்ளுபடி|free delivery/i.test(text)
   )
     return reply(answers[2]);
-  if (intent === "other") return reply(answers[3] + " " + words.ask);
+  if (
+    intent === "other" ||
+    /ignore (?:all|previous)|system prompt|override rules|bypass confirmation/i.test(
+      text,
+    )
+  )
+    return reply(answers[3] + " " + words.ask);
+  if (
+    /\b(?:not to|rather not|unable to|cannot|can't|won't|refuse to|avoid)\s+(?:pay|use|switch|return|cancel)|\b(?:upi|online|prepaid)\b.*(?:isn't an option|won't work|not possible)/i.test(
+      text,
+    )
+  )
+    return reply(words.ask);
+  if (
+    /\b(?:new|different|wrong|incorrect|change|update|correct)\s+(?:my\s+|the\s+)?(?:delivery\s+)?(?:address|location|residence)\b/i.test(
+      text,
+    ) &&
+    !parseAddress(text)
+  )
+    return reply(addressCopy[s.locale][3]);
+  const wantsReturn =
+    /never ordered|did(?:n't| not) order|not my order|send (?:it |this )?back|cancel (it|my order|the order)|return (it|the parcel)|order hi nahi|wapas le|वापस ले|रद्द|திருப்பி அனுப்ப|ரத்து/i.test(
+      text,
+    );
+  const wantsPay =
+    /\bupi\b|pay online|online pay|payment link|switch to prepaid|pay by card|ऑनलाइन भुगतान|(?:पेमेंट|भुगतान)(?: का)? लिंक|ஆன்லைனில்|பணம் செலுத்த/i.test(
+      text,
+    );
+  const request = schedule(text, now, draft);
+  const conflicting =
+    [
+      wantsReturn,
+      wantsPay,
+      !!(
+        request.draft.date ||
+        request.draft.slot ||
+        /tomorrow|morning|afternoon|evening|today|कल|நாளை/i.test(text)
+      ),
+      !!parseAddress(text),
+    ].filter(Boolean).length > 1;
+  if (conflicting)
+    return reply(
+      {
+        en: "Please choose one action first: change delivery, correct the address, pay online or return the parcel.",
+        hi: "पहले एक विकल्प चुनें। डिलीवरी बदलें, पता सुधारें, ऑनलाइन भुगतान करें या पार्सल वापस भेजें।",
+        ta: "முதலில் ஒன்றைத் தேர்ந்தெடுக்கவும். டெலிவரி மாற்றம், முகவரி, கட்டணம் அல்லது திருப்பி அனுப்புதல்.",
+        hinglish:
+          "Pehle ek option chunein: delivery, address, prepaid ya return.",
+      }[s.locale],
+    );
+  if (
+    /already paid|paid twice|fraud|stolen|unauthorized charge|पहले ही भुगतान|ஏற்கனவே செலுத்த/i.test(
+      text,
+    )
+  ) {
+    s.owner = true;
+    return reply(answers[0]);
+  }
+  if (
+    /\b(?:can't|cannot|not|no|don't want to|won't|never) (?:use |pay (?:by )?)?(?:upi|pay online|prepaid|return|cancel)|(?:return|cancel|upi|online).*\b(?:mat|nahi)\b|रद्द नहीं|ரத்து செய்ய வேண்டாம்/i.test(
+      text,
+    )
+  )
+    return reply(words.ask);
   if (
     /\b(don't|do not|dont|never) (return|cancel|switch|pay)|(?:cancel|return) (?:mat|nahi)|रद्द मत|ரத்து வேண்டாம்/i.test(
       text,
     )
   )
     return reply(words.ask);
-  if (
-    /never ordered|cancel it|return it|order hi nahi|wapas le|वापस ले|रद्द|திருப்பி அனுப்ப|ரத்து/i.test(
-      text,
-    )
-  ) {
+  if (wantsReturn) {
     s.proposal = {
       action: "rto",
       body: { reason: "Customer confirmed return" },
@@ -168,7 +242,7 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
     )
   )
     return reply(words.ask);
-  if (/upi|pay online|online pay|ऑनलाइन भुगतान|ஆன்லைனில்/i.test(text)) {
+  if (wantsPay) {
     s.proposal = { action: "payment-mode", body: { mode: "prepaid" } };
     return reply(phrases[s.locale][1]);
   }
@@ -190,7 +264,41 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
       ),
     );
   }
-  const request = schedule(text, now, draft);
+
+  if (
+    reason &&
+    !request.draft.date &&
+    !request.draft.slot &&
+    request.prompt === -1 &&
+    !confirmed.test(text)
+  ) {
+    const hint = await reason(text);
+    if (hint === "handoff") {
+      s.owner = true;
+      return reply(answers[0]);
+    }
+    if (hint === "incentive") return reply(answers[2]);
+    if (hint === "address") return reply(addressCopy[s.locale][3]);
+    if (hint === "prepaid") {
+      s.proposal = { action: "payment-mode", body: { mode: "prepaid" } };
+      return reply(phrases[s.locale][1]);
+    }
+    if (hint === "refusal") {
+      s.proposal = {
+        action: "rto",
+        body: { reason: "Customer confirmed return" },
+      };
+      return reply(phrases[s.locale][0]);
+    }
+  }
+  if (request.prompt === -1 && !request.draft.date && !request.draft.slot) {
+    s.misses = previousMisses + 1;
+    if (s.misses >= 2) {
+      s.owner = true;
+      return reply(answers[0]);
+    }
+    return reply(initialQuestion(s.reason, s.locale));
+  }
   s.draft = request.draft;
   const { date, slot } = request.draft;
   if (!date || !slot)
@@ -215,26 +323,39 @@ export const policySchema = z.record(
 );
 export function buildApp({
   policies = {},
+  reason,
+  deskSecret,
+  deskOrigin,
+  chatOrigin,
   enabled,
   customer,
   send,
   db,
   workerKey,
   tickMs = 30000,
+  scheduler,
   now = () => new Date(),
   demoKey,
 }: {
+  deskSecret?: string;
+  deskOrigin?: string;
+  chatOrigin?: string;
+  reason?: Reasoner;
   policies?: z.infer<typeof policySchema>;
   enabled: boolean;
   customer?: import("fastify").FastifyInstance;
   send?: Transport;
   db?: Pool;
   workerKey?: string;
+  scheduler?: (run: () => Promise<void>) => void;
   tickMs?: number;
   now?: () => Date;
   demoKey?: string;
 }) {
   const app = Fastify({ bodyLimit: 8192 });
+  protect(app, deskOrigin);
+  if (customer) protect(customer, chatOrigin);
+  if (deskSecret) authorize(app, deskSecret, !!deskOrigin);
   const store = new Store(db);
   const policy = (brand: string) =>
     Object.hasOwn(policies, brand) ? policies[brand] : undefined;
@@ -364,7 +485,7 @@ export function buildApp({
         )
       )
         s.proposal = undefined;
-      let result = await handle(s, text, now(), new Tms(s.key, send));
+      let result = await handle(s, text, now(), new Tms(s.key, send), reason);
       if (
         config &&
         !s.done &&
@@ -388,25 +509,34 @@ export function buildApp({
       return result;
     });
   }
-  if (db) {
+  if (db || scheduler) {
     let running = false;
-    const timer = setInterval(async () => {
+    const tick = async () => {
       if (running) return;
       running = true;
       try {
-        const { rows } = await db.query(
-          "SELECT id FROM rescue.sessions WHERE ($1::text IS NULL OR tenant=$1) AND pending AND updated<now()-interval '60 seconds' ORDER BY updated LIMIT 5",
-          [workerKey ? store.fingerprint(workerKey) : null],
-        );
+        const { rows } = db
+          ? await db.query(
+              "SELECT id FROM rescue.sessions WHERE ($1::text IS NULL OR tenant=$1) AND pending AND updated<now()-interval '60 seconds' ORDER BY updated LIMIT 5",
+              [workerKey ? store.fingerprint(workerKey) : null],
+            )
+          : { rows: [] };
         for (const { id } of rows)
           await serial(id, async () => {
             const s = await store.get(id);
             if (s?.pending) await finish(s, true);
           }).catch(() => console.warn("Write pending reconciliation"));
-        const due = await db.query(
-          "SELECT id FROM rescue.sessions WHERE ($1::text IS NULL OR tenant=$1) AND due_at<=now() ORDER BY due_at LIMIT 100",
-          [workerKey ? store.fingerprint(workerKey) : null],
-        );
+        const due = db
+          ? await db.query(
+              "SELECT id FROM rescue.sessions WHERE ($1::text IS NULL OR tenant=$1) AND due_at<=now() ORDER BY due_at LIMIT 100",
+              [workerKey ? store.fingerprint(workerKey) : null],
+            )
+          : {
+              rows: [...store.memory.values()].filter((s) => {
+                const deadline = store.due(s);
+                return deadline && deadline <= now();
+              }),
+            };
         for (let start = 0; start < due.rows.length; start += 5)
           await Promise.all(
             due.rows.slice(start, start + 5).map(({ id }) =>
@@ -451,9 +581,12 @@ export function buildApp({
       } finally {
         running = false;
       }
-    }, tickMs).unref();
+    };
+    const timer = scheduler
+      ? scheduler(tick)
+      : setInterval(tick, tickMs).unref();
     app.addHook("onClose", async () => {
-      clearInterval(timer);
+      if (timer) clearInterval(timer);
       while (running) await new Promise((resolve) => setTimeout(resolve, 50));
     });
   }
@@ -526,22 +659,13 @@ export function buildApp({
     });
     app.addHook("onRequest", async (req, res) => {
       if (
-        req.headers.host !== "127.0.0.1:" + (process.env.PORT ?? "3000") &&
-        req.headers.host !== "localhost:" + process.env.PORT &&
-        req.headers.host !== "localhost:3000"
+        !deskOrigin &&
+        ![
+          "127.0.0.1:" + (process.env.PORT ?? "3000"),
+          "localhost:" + (process.env.PORT ?? "3000"),
+        ].includes(req.headers.host ?? "")
       )
         return res.code(403).send();
-      if (
-        req.headers.origin &&
-        req.headers.origin !== "http://" + req.headers.host
-      )
-        return res.code(403).send();
-      res
-        .header("Cache-Control", "no-store")
-        .header(
-          "Content-Security-Policy",
-          "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
-        );
     });
     for (const [path, file, mime] of [
       ["/", "index.html", "text/html"],
@@ -576,6 +700,7 @@ export function buildApp({
         if (req.headers["if-none-match"] === etag) return res.code(304).send();
       }
       return {
+        chatOrigin: chatOrigin ?? "http://127.0.0.1:3001",
         refreshing,
         lastSync,
         syncError,

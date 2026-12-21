@@ -1,4 +1,31 @@
 const $ = (id) => document.getElementById(id);
+let chatOrigin = "";
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  $("loginError").textContent = "";
+  try {
+    const r = await fetch("/desk/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: $("password").value }),
+    });
+    $("password").value = "";
+    if (!r.ok) {
+      $("loginError").textContent =
+        r.status === 429
+          ? "Too many attempts. Wait a minute."
+          : "Sign-in failed.";
+      return;
+    }
+    await refresh();
+  } catch {
+    $("loginError").textContent = "Desk unavailable. Please retry.";
+  }
+};
+$("logout").onclick = async () => {
+  await fetch("/desk/logout", { method: "POST" });
+  location.reload();
+};
 const reasons = {
   ADDRESS_ISSUE: "Address issue",
   CUSTOMER_REFUSED: "Refused",
@@ -225,7 +252,7 @@ function render() {
     })
       .map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>")
       .join("") +
-    '</dl><button id="chatLink">Open customer chat ↗</button><button class="solid" id="take">' +
+    '</dl><button id="chatLink">Open customer chat ↗</button><button id="revoke">Revoke previous links</button><button class="solid" id="take">' +
     (s.owner ? "Resume assistant" : "Take over chat") +
     "</button><h2>Timeline · IST</h2>" +
     s.history
@@ -250,6 +277,17 @@ function render() {
       .join("");
   $("take").disabled = busy || !["Active", "Human"].includes(s.status);
   $("chatLink").disabled = s.status === "Opted out";
+  $("revoke").onclick = async () => {
+    if (!confirm("Disable all existing customer links for this shipment?"))
+      return;
+    const r = await fetch("/desk/revoke", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: s.id }),
+    });
+    if (!r.ok) $("notice").textContent = "Revocation failed. Please retry.";
+    await refresh();
+  };
   $("chatLink").onclick = async () => {
     const popup = window.open("about:blank", "_blank");
     if (!popup) {
@@ -264,9 +302,7 @@ function render() {
         body: JSON.stringify({ id: s.id }),
       });
       if (!r.ok) throw Error();
-      popup.location.replace(
-        "http://127.0.0.1:3001/#" + (await r.json()).token,
-      );
+      popup.location.replace(chatOrigin + "/#" + (await r.json()).token);
     } catch {
       popup.close();
       $("notice").textContent = "Customer link unavailable.";
@@ -288,6 +324,10 @@ async function refresh() {
     const r = await fetch("/desk", {
       headers: revision ? { "If-None-Match": revision } : {},
     });
+    if (r.status === 401) {
+      if (!document.body.classList.contains("locked")) location.reload();
+      return;
+    }
     if (r.status === 304) {
       if (ticket === sequence && !busy) render();
       return;
@@ -297,6 +337,8 @@ async function refresh() {
     if (ticket !== sequence) return;
     revision = r.headers.get("etag") || "";
     data = result.items;
+    chatOrigin = result.chatOrigin;
+    document.body.classList.remove("locked");
     $("live").textContent = result.syncError
       ? "Sync delayed"
       : result.refreshing
@@ -363,5 +405,6 @@ for (const id of ["search", "status", "reason"])
   };
 refresh();
 setInterval(() => {
-  if (!document.hidden && !busy) refresh();
+  if (!document.hidden && !busy && !document.body.classList.contains("locked"))
+    refresh();
 }, 12000);

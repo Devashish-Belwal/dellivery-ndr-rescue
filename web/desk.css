@@ -443,3 +443,54 @@ dialog p {
     flex-wrap: wrap;
   }
 }
+body.locked > header,
+body.locked > main,
+body:not(.locked) > #gate {
+  display: none;
+}
+#gate {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: linear-gradient(160deg, #103d33 36%, #edf3ef 36%);
+}
+#login {
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 16px 50px #173d3020;
+  padding: 36px;
+  width: min(400px, 100%);
+}
+#login h1 {
+  margin-top: 10px;
+}
+#login p {
+  color: #50685e;
+  margin: 12px 0 25px;
+}
+#login label {
+  font-weight: 600;
+}
+#login input,
+#login button {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px;
+}
+#login #loginError {
+  color: #952d17;
+  margin: 12px 0 0;
+}
+#logout {
+  background: none;
+  border-color: #82a29b;
+  font-size: 12px;
+}
+#revoke {
+  padding: 4px;
+  border: 0;
+  font-size: 12px;
+  color: #735038;
+}

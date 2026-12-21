@@ -18,11 +18,19 @@ Unanswered chats get one reminder after 30 minutes and transfer after 90 minutes
 
 The poller reads closed and open pages to the end, revisiting the feed every three minutes when the previous sweep has finished. Batches are inserted under the unique tenant and NDR constraint. A restart rescans the feed and skips committed rows. Closed historical events produce no greeting. The rolling budget restricts feed requests to 22 per minute within 30 total per key. The desk uses revision tags and renders a limited window over the filtered dataset.
 
-Only the local desk issues encrypted passes. The separate customer listener accepts a pass scoped to a session with a 24-hour expiry and returns customer-visible messages, brand and the last four AWB characters. Browser fragments keep passes out of the initial HTTP request. The client moves the pass to session storage and strips the fragment. Neither listener should be public until authentication, HTTPS and abuse controls are ready.
+Only the local desk issues encrypted passes. The separate customer listener accepts a pass scoped to a session with a 24-hour expiry and returns customer-visible messages, brand and the last four AWB characters. Browser fragments keep passes out of the initial HTTP request. The client moves the pass to session storage and strips the fragment. Desk operators can invalidate previous passes for a shipment. The desk requires a high-entropy shared password and issues eight-hour server-side sessions using HttpOnly, SameSite=Strict cookies scoped to /desk. Logout invalidates the session. Restart invalidates all operator sessions. Separate production HTTPS origins enable Secure cookies. Requests have per-process IP limits, including six sign-in requests per minute. The grader endpoints intentionally accept requests without a desk login. Protect conversation identifiers as bearer credentials.
+
+## Semantic routing
+
+The multilingual encoder runs locally via ONNX Runtime. Mean-pooled normalized embeddings are compared with intent examples. A minimum similarity and margin reject uncertain predictions. Only one inferred candidate can be proposed, and the model has no capability to call the TMS. Guard clauses for withdrawal, ownership, negation and ambiguity precede the semantic fallback. On inference errors the agent falls back to clarification. No raw message is sent to an external AI service.
+
+## Single-instance deployment requirements
+
+Keep loopback binding behind an HTTPS reverse proxy. Set NODE_ENV=production and separate DESK_ORIGIN and CHAT_ORIGIN values, including https:// and no trailing slash. Verify secure cookies, allowed origins and rate limits with the actual proxy. Requests arriving via one proxy share its application quota. Configure trusted per-client limits at the edge. Enable evaluator routes only for evaluation. Rotate credentials outside Git. Protect DATA_KEY backups and plan re-encryption before changing that key.
 
 ## Before public rollout
 
-- Add authenticated roles, link revocation, managed secrets, retention limits and inbound request quotas.
+- Add individual operator identities and roles, managed secrets, retention limits and an audit trail for operator access.
 - Replace the single-process rolling limiter with a distributed budget.
 - Add persistent review queues for permanent errors and interrupted actions, worker leases, stronger date and address handling, native-speaker review and an automated reconciliation feed for billing.
 - The console measures time from chat opening. Verified interventions are a proxy for recovery. Final carrier delivery and billing outcomes are unavailable.

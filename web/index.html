@@ -7,11 +7,27 @@
     <link rel="stylesheet" href="/desk.css" />
     <script defer src="/desk.js"></script>
   </head>
-  <body>
+  <body class="locked">
+    <section id="gate">
+      <form id="login" method="post" action="/desk/login">
+        <small>DELLIVERY OPERATIONS</small>
+        <h1>Delivery desk</h1>
+        <p>Sign in to manage shipment conversations.</p>
+        <label for="password">Operator password</label>
+        <input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <button class="solid">Sign in</button>
+        <p id="loginError" role="alert"></p>
+      </form>
+    </section>
     <header>
       <div class="logo"><img alt="" src="/icon/truck" /></div>
       <strong>Rescue</strong><span class="divider">Dellivery Operations</span
-      ><span id="live">Connecting</span><span class="avatar">OP</span>
+      ><span id="live">Connecting</span><button id="logout">Sign out</button>
     </header>
     <main>
       <section class="title">

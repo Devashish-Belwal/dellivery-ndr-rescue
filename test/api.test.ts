@@ -241,3 +241,27 @@ test("a brand can disable prepaid but cannot disable opt-out", async () => {
   assert.match((await turn("STOP")).body, /opted out/);
   await app.close();
 });
+test("conflicting payment and reattempt intents require a choice, not a yes", async () => {
+  const { turn, writes } = await scenario();
+  assert.match(
+    await turn("UPI or deliver tomorrow morning?"),
+    /choose|one action/i,
+  );
+  await turn("yes");
+  assert.equal(writes.length, 0);
+});
+test("two failures to understand route to an operator", async () => {
+  const { turn } = await scenario();
+  await turn("hmm...");
+  assert.match(await turn("still confused"), /team/);
+});
+test("recovers from a correction with a weekday and preserves the new date only", async () => {
+  const { turn, writes } = await scenario();
+  await turn("tomorrow afternoon");
+  assert.match(
+    await turn("Actually Wednesday instead"),
+    /2026-12-23.*afternoon/,
+  );
+  await turn("yes");
+  assert.equal(writes.length, 1);
+});

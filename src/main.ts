@@ -1,9 +1,33 @@
+import { loadReasoner } from "./semantic.ts";
 import Fastify from "fastify";
 import { buildApp, policySchema } from "./app.ts";
 import { connect } from "./db.ts";
+const {
+  DESK_SECRET: deskSecret,
+  DESK_ORIGIN: deskOrigin,
+  CHAT_ORIGIN: chatOrigin,
+} = process.env;
+if (!deskSecret) throw Error("Missing DESK_SECRET. See README.md for setup.");
+if (process.env.NODE_ENV === "production") {
+  if (
+    !deskOrigin ||
+    !chatOrigin ||
+    deskOrigin === chatOrigin ||
+    ![deskOrigin, chatOrigin].every(
+      (s) => new URL(s).origin === s && s.startsWith("https://"),
+    )
+  )
+    throw Error("Production requires separate HTTPS origins");
+}
 const db = connect();
 const customer = Fastify({ bodyLimit: 8192 });
+const reason =
+  process.env.LOCAL_MODEL === "true" ? await loadReasoner() : undefined;
 const app = buildApp({
+  reason,
+  deskSecret,
+  deskOrigin,
+  chatOrigin,
   policies: policySchema.parse(JSON.parse(process.env.BRAND_POLICIES ?? "{}")),
   enabled: process.env.EVAL_ENABLED === "true",
   db,

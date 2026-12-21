@@ -61,6 +61,23 @@ test("customer passes have one shipment, no operator controls, expire and reject
   });
   assert.equal(change.json().locale, "ta");
   assert.match(change.json().messages.at(-1).text, /காலை/);
-  clock += 25 * 3600000;
+  const revoke = await app.inject({
+    method: "POST",
+    url: "/desk/revoke",
+    headers: { host: "localhost:3000" },
+    payload: { id },
+  });
+  assert.equal(revoke.statusCode, 200);
   assert.equal((await read(token)).statusCode, 403);
+  const replacement = (
+    await app.inject({
+      method: "POST",
+      url: "/desk/link",
+      headers: { host: "localhost:3000" },
+      payload: { id },
+    })
+  ).json().token;
+  assert.equal((await read(replacement)).statusCode, 200);
+  clock += 25 * 3600000;
+  assert.equal((await read(replacement)).statusCode, 403);
 });
