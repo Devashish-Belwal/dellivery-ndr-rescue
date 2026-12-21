@@ -23,3 +23,31 @@ test("lost success response leaves exactly one booking", async () => {
   );
   assert.deepEqual([...bookings], ["booking-1"]);
 });
+test("reads every NDR page despite a temporary rate limit", async () => {
+  let throttled = true;
+  const client = new Tms("fixture", async (r) => {
+    if (throttled) {
+      throttled = false;
+      return new Response(null, {
+        status: 429,
+        headers: { "Retry-After": "0" },
+      });
+    }
+    const page = new URL(r.url).searchParams.get("page");
+    return Response.json({
+      data: [
+        {
+          awb: "A" + page,
+          ndr_id: "N" + page,
+          reason_code: "ADDRESS_ISSUE",
+          customer: {},
+          address: { city: "Delhi" },
+        },
+      ],
+      next_page: page === "1" ? 2 : null,
+    });
+  });
+  const ids = [];
+  for await (const page of client.pages()) ids.push(page[0].awb);
+  assert.deepEqual(ids, ["A1", "A2"]);
+});

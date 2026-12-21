@@ -137,3 +137,15 @@ test("address keeps the house and landmark across invalid and unserved PIN corre
     },
   ]);
 });
+test("a paraphrased human request pauses automation", async () => {
+  const { turn, writes } = await scenario();
+  assert.match(await turn("Could I speak with a real person please?"), /team/i);
+  assert.equal(await turn("tomorrow afternoon"), "");
+  assert.equal(writes.length, 0);
+});
+test("explicit contact withdrawal overrides scheduling words", async () => {
+  const { turn, writes } = await scenario();
+  await turn("Please stop contacting me about tomorrow morning");
+  assert.deepEqual(writes, [{ url: "/v1/shipments/A1/opt-out", body: {} }]);
+  assert.equal(await turn("yes"), "");
+});

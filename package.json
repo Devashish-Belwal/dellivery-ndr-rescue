@@ -10,14 +10,20 @@
     "test": "node --test test/*.test.ts",
     "check": "tsc && prettier --check . && npm test",
     "format": "prettier --write .",
-    "replay": "node test/replay.ts"
+    "replay": "node test/replay.ts",
+    "migrate": "node --env-file=.env src/migrate.ts",
+    "integration": "node --env-file=.env --test test/recovery.ts"
   },
   "dependencies": {
     "fastify": "^5.12.10",
+    "lucide-static": "^1.94.0",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/pg": "^8.23.1",
+    "playwright": "^1.66.1",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3"
   }

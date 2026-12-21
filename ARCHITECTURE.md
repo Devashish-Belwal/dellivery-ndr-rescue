@@ -1,15 +1,22 @@
-# Initial architecture
+# Delivery recovery architecture
 
-    Local HTTP → Fastify + Zod → per-session turn queue → language and address parsing
-                                         ↓
-                               confirmed proposal → TMS client → competition sandbox
+    Demo feed or grader lookup → encrypted session ← desk / evaluator
+                                     ↓
+                      local intent and policy checks
+                                     ↓
+                    proposal → confirmation → TMS
+                                     ↓
+                      reconciliation and timeline
 
-The public interface is the same one used by replay. The injected clock and HTTP transport allow offline tests without changing decision logic. src/tms.ts owns bearer authorization, request timeout, retries and PIN checks. A retry reuses the same operation key derived from the NDR, action and payload. The provider must honor that key. This only deduplicates identical actions. Session serialization cannot resolve conflicting changes from separate sessions.
+The rescue.sessions table has one row per tenant fingerprint and NDR ID. A keyed contact fingerprint supports suppression across shipments. The encrypted payload includes credentials, shipment data, history, proposals and the pending operation. AES-256-GCM binds each payload to its conversation ID. Retain the key outside Postgres. Growing transcripts increase write costs.
 
-## Next increments
+A per-session queue serializes turns. A conditional version update persists the operation UUID and payload before sending. Retries reuse this UUID. After a lost response, the next turn or background worker checks shipment state. Matching effects finish locally. A conflicting slot blocks retry. Otherwise the provider deduplicates the replay. Recovery scans every 30 seconds for writes older than one minute. Ordinary messages during recovery may need repeating. STOP overrides a pending action and flags it for manual investigation.
 
-1. Store tenant, shipment, NDR, conversation, turns, proposal revision, operation, suppression and audit events in PostgreSQL. Encrypt credentials and personal details. Enforce one active conversation per tenant and NDR, apply contact-level STOP across channels and persist opt-out retries.
-2. Lock a proposal version and persist its operation before sending. Reconcile against the shipment timeline on timeout or crash. Block new changes while the last result is ambiguous. Add a shared 30 requests/minute per-key budget, paginated polling and an age-based outreach queue.
-3. Add multilingual intent classification with local redaction and constrained outputs. Enforce allowed actions in application code. Cover negation, mixed intents, hostile input, native script replies and incomplete fields. Add one reminder followed by desk ownership.
-4. Build authenticated operator queue and chat views, takeover, per-shipment audit history, brand policies and cost per rescue. Separate attempted intervention from confirmed delivery.
-5. Exercise the deployed grader endpoints using a fresh sandbox tenant. Verify accessibility, privacy, deployment rollback and monitoring before submission.
+Unanswered chats get one reminder after 30 minutes and transfer after 90 minutes. Replies, suppression or manual takeover cancel timers. The pilot acknowledges STOP once and suppresses future outreach.
+
+## Before public rollout
+
+- Add authenticated roles, standalone signed customer links, managed secrets, retention limits and inbound request quotas.
+- The local cohort is capped at 50 first-page records. Extend the tested pagination client into a checkpointed poller. Replace the single-process rolling limiter with a distributed budget.
+- Add persistent review queues for permanent errors and interrupted actions, worker leases, stronger date and address handling, language review, brand policies and cost reporting.
+- The console measures time from chat opening. Verified interventions are a proxy for recovery. Final carrier delivery and billing outcomes are unavailable.

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rescue · Delivery desk</title>
+    <link rel="stylesheet" href="/desk.css" />
+    <script defer src="/desk.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="logo"><img alt="" src="/icon/truck" /></div>
+      <strong>Rescue</strong><span class="divider">Dellivery Operations</span
+      ><span id="live">Connecting</span><span class="avatar">OP</span>
+    </header>
+    <main>
+      <section class="title">
+        <div>
+          <small>LAST-MILE OPERATIONS</small>
+          <h1>Delivery desk</h1>
+        </div>
+        <button id="refresh">
+          <img alt="" src="/icon/refresh-cw" />Refresh
+        </button>
+      </section>
+      <div id="metrics"></div>
+      <p id="notice" role="alert"></p>
+      <section class="workspace">
+        <aside>
+          <h2>Shipment queue <span id="count"></span></h2>
+          <input
+            id="search"
+            placeholder="Search AWB, brand or city"
+            aria-label="Find shipment"
+          />
+          <div class="filters">
+            <select id="status" aria-label="Status">
+              <option value="">All statuses</option>
+              <option>Active</option>
+              <option>Human</option>
+              <option>Verifying</option>
+              <option>Closed</option>
+              <option>Opted out</option></select
+            ><select id="reason" aria-label="Failure reason">
+              <option value="">All reasons</option>
+            </select>
+          </div>
+          <div id="queue"></div>
+        </aside>
+        <article>
+          <div id="head"></div>
+          <div id="thread"></div>
+          <form id="compose">
+            <div class="switch">
+              <button type="button" id="customer">Customer simulator</button
+              ><button type="button" id="operator">Desk reply</button>
+            </div>
+            <div class="send">
+              <input
+                id="message"
+                placeholder="Write as the customer…"
+                aria-label="Customer message"
+                maxlength="1000"
+                autocomplete="off"
+              /><select id="template" hidden aria-label="Operator reply">
+                <option>I’m reviewing your shipment.</option>
+                <option>Please confirm your preferred delivery day.</option>
+                <option>I’ll check with the courier.</option></select
+              ><button aria-label="Send" class="solid" id="submit">
+                <img alt="" src="/icon/send" />
+              </button>
+            </div>
+          </form>
+        </article>
+        <aside id="detail"></aside>
+      </section>
+      <footer>
+        Sandbox pilot · Confirmed actions update the test TMS. Rescue counts
+        reflect interventions, not final deliveries.
+      </footer>
+    </main>
+  </body>
+</html>

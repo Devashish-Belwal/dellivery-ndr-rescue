@@ -1,6 +1,38 @@
+import { createHash } from "node:crypto";
+const limits = new Map<string, number[]>();
+async function reserve(key: string) {
+  const id = createHash("sha256").update(key).digest("hex");
+  for (;;) {
+    const now = Date.now();
+    for (const [k, v] of limits) if (v.at(-1)! <= now - 60000) limits.delete(k);
+    const calls = (limits.get(id) ?? []).filter((x) => x > now - 60000);
+    if (calls.length < 30) {
+      limits.set(id, [...calls, now]);
+      return;
+    }
+    await sleep(calls[0] + 60001 - now);
+  }
+}
 import { z } from "zod";
 import { setTimeout as sleep } from "node:timers/promises";
 export type Transport = (request: Request) => Promise<Response>;
+const feed = z.object({
+  next_page: z.number().int().positive().nullish(),
+  data: z.array(
+    z.object({
+      awb: z.string(),
+      ndr_id: z.string(),
+      reason_code: z.string(),
+      brand: z.string().optional(),
+      customer: z.object({
+        phone: z.string().optional(),
+        preferred_language: z.string().nullish(),
+      }),
+      address: z.object({ city: z.string() }),
+    }),
+  ),
+});
+export type Ndr = z.infer<typeof feed>["data"][number];
 export class Tms {
   #key: string;
   #send: Transport;
@@ -10,6 +42,7 @@ export class Tms {
   }
   async #request(path: string, init: RequestInit = {}) {
     for (let i = 0; i < 4; i++) {
+      if (this.#send === fetch) await reserve(this.#key);
       const request = new Request(
         "https://d2fx6o52qv8n2b.cloudfront.net/v1/" + path,
         {
@@ -52,6 +85,20 @@ export class Tms {
     );
     await result.body?.cancel();
   }
+  async *pages() {
+    let page: number | null = 1;
+    const visited = new Set<number>();
+    while (page !== null) {
+      if (visited.has(page)) throw Error("Repeated feed cursor");
+      visited.add(page);
+      const response = await this.#request(
+        "ndr?status=open&per_page=50&page=" + page,
+      );
+      const batch: z.infer<typeof feed> = feed.parse(await response.json());
+      yield batch.data;
+      page = batch.next_page ?? null;
+    }
+  }
   async lookup(awb: string) {
     const res = await this.#request(
       "ndr?status=open&awb=" + encodeURIComponent(awb),
@@ -63,13 +110,42 @@ export class Tms {
             awb: z.string(),
             ndr_id: z.string(),
             reason_code: z.string(),
-            customer: z.object({ preferred_language: z.string().nullish() }),
+            brand: z.string().optional(),
+            customer: z.object({
+              phone: z.string().optional(),
+              preferred_language: z.string().nullish(),
+            }),
             address: z.object({ city: z.string() }),
           }),
         ),
       })
       .parse(await res.json())
       .data.find((e) => e.awb === awb);
+  }
+  async applied(awb: string, action: string, body: Record<string, string>) {
+    const shipment = await (
+      await this.#request("shipments/" + encodeURIComponent(awb))
+    ).json();
+    switch (action) {
+      case "reattempt": {
+        const slot = shipment.next_attempt;
+        if (slot && (slot.date !== body.date || slot.slot !== body.slot))
+          throw Error("Conflicting booking");
+        return slot?.date === body.date && slot?.slot === body.slot;
+      }
+      case "address":
+        return Object.entries(body).every(
+          ([k, v]) => shipment.address?.[k] === v,
+        );
+      case "payment-mode":
+        return shipment.payment_mode?.toLowerCase() === "prepaid";
+      case "opt-out":
+        return shipment.opted_out === true;
+      case "rto":
+        return shipment.status === "RTO_CONFIRMED";
+      default:
+        return false;
+    }
   }
   async serves(pin: string) {
     const res = await this.#request("pincodes/" + encodeURIComponent(pin));
