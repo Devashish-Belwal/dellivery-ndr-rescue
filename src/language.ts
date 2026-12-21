@@ -30,34 +30,105 @@ export const copy = {
 };
 export type Language = keyof typeof copy;
 export function language(text: string, last: Language): Language {
-  if (/\p{Script=Tamil}/u.test(text)) return "ta";
+  if (
+    /\p{Script=Tamil}|\b(?:naalai|naalaikku|naaliku|kaalai|maalai|mathiyam|aama|seri)\b/iu.test(
+      text,
+    )
+  )
+    return "ta";
   if (/\p{Script=Devanagari}/u.test(text)) return "hi";
-  if (/\b(kal|parso|haan|subah|shaam|dopahar|aaj|bhejna)\b/i.test(text))
+  if (
+    /\b(kal|parso[n]?|haan|subah|shaam|dopahar|aaj|bhejna|bhai|karo|chahiye|nahi)\b/i.test(
+      text,
+    )
+  )
     return "hinglish";
   return /tomorrow|today|morning|evening|afternoon/i.test(text) ? "en" : last;
 }
-export function schedule(text: string) {
-  const days = /day after tomorrow|parso|परसों|மறுநாள்/i.test(text)
-    ? 2
-    : /tomorrow|\bkal\b|कल|நாளை/i.test(text)
-      ? 1
-      : /today|aaj|आज|இன்று/i.test(text)
-        ? 0
-        : null;
-  const slot = /morning|subah|सुबह|காலை/i.test(text)
-    ? "morning"
-    : /afternoon|dopahar|दोपहर|மதியம்/i.test(text)
-      ? "afternoon"
-      : /evening|shaam|शाम|மாலை/i.test(text)
-        ? "evening"
-        : null;
-  if (
-    days === null ||
-    !slot ||
-    /\b(no|not|don't|cancel)\b|मत |வேண்டாம்/i.test(text)
-  )
-    return null;
-  return { days, slot } as const;
-}
+
 export const confirmed =
-  /^(yes(,? correct)?|haan( sahi hai)?|हाँ(,? सही है)?|ஆம்(,? சரி)?)[.!।]*$/i;
+  /^(?:yes(?:,? correct)?|confirm(?:ed)?|please confirm|haan(?: sahi hai| ji)?|(?:जी )?हाँ(?:,? सही है)?|हां|ठीक है|ஆம்(?:,? சரி)?|சரி|aama|seri)[.!।]*$/i;
+export type Draft = { date?: string; slot?: keyof typeof copy.en.slots };
+export function dateAt(now: Date, offset: number) {
+  return new Date(now.getTime() + 19800000 + offset * 86400000)
+    .toISOString()
+    .slice(0, 10);
+}
+export function normalize(text: string) {
+  return text
+    .normalize("NFKC")
+    .replace(/[०-९௦-௯]/g, (c) =>
+      String(c.charCodeAt(0) - (c >= "௦" ? 3046 : 2406)),
+    )
+    .replace(/[’‘]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+const days = [
+  /\btoday\b|\baaj\b|आज|இன்று|innaiku/i,
+  /\btomorrow\b|\btmrw?\b|\bkal\b|कल|நாளை|naalai|naaliku/i,
+  /day after tomorrow|parso|परसों|மறுநாள்|marunaal/i,
+  /in (?:3|three) days|तीन दिन बाद|மூன்று நாட்களில்/i,
+];
+const slots = {
+  morning: /morning|subah|सुबह|காலை|kaalai/i,
+  afternoon: /afternoon|dopahar|दोपहर|மதியம்|mathiyam/i,
+  evening: /evening|shaam|शाम|மாலை|maalai/i,
+};
+export const askTime = {
+  en: [
+    "Which day works for you?",
+    "Morning, afternoon or evening?",
+    "Choose today or the next three days, excluding Sundays.",
+  ],
+  hi: [
+    "कौन सा दिन ठीक रहेगा?",
+    "किस समय आना है, सुबह, दोपहर या शाम?",
+    "आज से अगले तीन दिनों तक कोई दिन चुनें। रविवार को डिलीवरी नहीं होती।",
+  ],
+  ta: [
+    "எந்த நாள் வேண்டும்?",
+    "காலை, மதியம் அல்லது மாலை?",
+    "இன்று முதல் மூன்று நாட்களுக்குள் ஞாயிறு தவிர ஒரு நாளைத் தேர்ந்தெடுக்கவும்.",
+  ],
+  hinglish: [
+    "Kaunsa din theek hai?",
+    "Subah, dopahar ya shaam?",
+    "Aaj se agle teen din tak koi din chunein. Sunday ko delivery nahi hoti.",
+  ],
+};
+export function schedule(text: string, now: Date, draft: Draft = {}) {
+  text = text.replace(
+    /\bnahi (?:tha|thi|the)\b|\b(?:was|were) not (?:home|available)\b/gi,
+    "",
+  );
+  const invalid = () => ({ draft: {} as Draft, prompt: 2 });
+  const all = Array.from({ length: 4 }, (_, i) => dateAt(now, i));
+  const explicit = text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0];
+  const offsets = days.flatMap((re, i) =>
+    re.test(
+      text.replace(/day after tomorrow|நாளை மறுநாள்|naalai marunaal/gi, ""),
+    )
+      ? [i]
+      : [],
+  );
+  if (days[2].test(text) && !offsets.includes(2)) offsets.push(2);
+  const matches = (Object.keys(slots) as (keyof typeof slots)[]).filter((k) =>
+    slots[k].test(text),
+  );
+  if (
+    offsets.length + Number(!!explicit) > 1 ||
+    matches.length > 1 ||
+    /\b(?:no|not|don't|cancel|nahi|yesterday|sunday)\b|मत |வேண்டாம்|रविवार|ஞாயிறு/i.test(
+      text,
+    )
+  )
+    return invalid();
+  if (!explicit && !offsets.length && !matches.length)
+    return { draft: {} as Draft, prompt: -1 };
+  const date = explicit ?? all[offsets[0]] ?? draft.date;
+  const slot = matches[0] ?? draft.slot;
+  if (date && (!all.includes(date) || new Date(date).getUTCDay() === 0))
+    return invalid();
+  return { draft: { date, slot }, prompt: !date ? 0 : !slot ? 1 : -1 };
+}

@@ -19,10 +19,42 @@
           <small>LAST-MILE OPERATIONS</small>
           <h1>Delivery desk</h1>
         </div>
-        <button id="refresh">
-          <img alt="" src="/icon/refresh-cw" />Refresh
-        </button>
+        <div class="controls">
+          <button id="costBtn">
+            <img alt="" src="/icon/calculator" />Costs
+          </button>
+          <button id="refresh">
+            <img alt="" src="/icon/refresh-cw" />Refresh
+          </button>
+        </div>
       </section>
+      <dialog id="costs" aria-labelledby="costTitle">
+        <h2 id="costTitle">
+          Recovery costs <button aria-label="Close" id="closeCost">×</button>
+        </h2>
+        <p id="cohort"></p>
+        <label
+          >All pilot costs in ₹<input
+            id="spend"
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Messaging, labour and hosting"
+        /></label>
+        <label
+          >Verified delivered rescues
+          <input
+            type="number"
+            min="0"
+            id="delivered"
+            placeholder="From carrier outcome report"
+        /></label>
+        <div id="estimate" aria-live="polite"></div>
+        <p>
+          Values stay in this tab. Use the same reporting period for costs and
+          deliveries. The client’s review threshold is ₹10 per rescued shipment.
+        </p>
+      </dialog>
       <div id="metrics"></div>
       <p id="notice" role="alert"></p>
       <section class="workspace">

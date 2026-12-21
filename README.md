@@ -10,6 +10,18 @@ Local FDE pilot. Filter sandbox shipments, simulate customer messages, check the
 4. Run npm run migrate followed by npm start. Visit http://127.0.0.1:3000. Keep the process running for timers. The local desk has no authentication. Never expose it publicly.
 5. Select an unreachable shipment. Try “tomorrow morning” before a working day. Check the date and reply “yes” to confirm. Take over chat pauses automation and enables operator templates.
 
+## Customer link and costs
+
+Select a shipment and choose **Open customer chat**. The local chat runs separately on 127.0.0.1 port 3001. Open it from the desk because a direct visit lacks the encrypted 24-hour pass. Treat the link like a credential. No SMS, WhatsApp or outbound call is sent. In a second window, try a day and slot in separate messages, correct the slot before confirming, then take over the conversation from the desk.
+
+The queue initially renders 50 rows. Search and filters apply to the complete imported cohort. Costs opens a whole-pilot calculator. Enter actual spend including unsuccessful contacts and a separately verified count of delivered rescues. No billing data or outcomes are inferred.
+
+Optional BRAND_POLICIES is a trusted JSON map keyed by exact brand. For example, set this in the ignored .env file before starting the server.
+
+    BRAND_POLICIES='{"Example":{"languages":["en","hi"],"actions":["reattempt","address","rto"],"greeting":"Example support"}}'
+
+Allowed actions are reattempt, address, payment-mode and rto. Languages are en, hi, hinglish and ta. Unlisted brands use all options. Restricted proposals trigger human review. Opt-out is always available. Only use approved, neutral greeting text.
+
 ## Verification
 
 POST /api/eval/conversations with {"awb":"YOUR_AWB","tms_api_key":"YOUR_KEY"}. Send {"text":"tomorrow morning"} to POST /api/eval/conversations/{conversation_id}/messages. Keep IDs and keys private.

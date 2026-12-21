@@ -19,13 +19,55 @@ const clock = (v) =>
     minute: "2-digit",
     timeZone: "Asia/Kolkata",
   });
-let data = [],
+let visible = 50,
+  revision = "",
+  data = [],
   selected,
   operator = false,
   busy = false,
   sequence = 0,
   signature = "";
+function costs() {
+  const interventions = new Set(
+    data
+      .filter((x) =>
+        ["address", "reattempt", "payment-mode"].includes(x.outcome),
+      )
+      .map((x) => x.awb),
+  ).size;
+  $("cohort").textContent =
+    "Entire pilot · " +
+    data.length +
+    " shipments · " +
+    interventions +
+    " verified interventions";
+  const total = $("spend").valueAsNumber;
+  const n = $("delivered").valueAsNumber;
+  $("delivered").max = interventions;
+  const money = (amount) =>
+    amount.toLocaleString("en-IN", { style: "currency", currency: "INR" });
+  const valid = Number.isFinite(total) && total >= 0;
+  const rate =
+    valid && Number.isInteger(n) && n > 0 && n <= interventions
+      ? total / n
+      : null;
+  $("estimate").textContent = !$("delivered").validity.valid
+    ? "Enter a whole delivery count from 0 to " + interventions
+    : "Per intervention   " +
+      (valid && interventions ? money(total / interventions) : "—") +
+      "\nPer delivered rescue   " +
+      (rate === null
+        ? "—"
+        : money(rate) + (rate > 10 ? " · Review costs" : " · Within target"));
+}
+$("costBtn").onclick = () => {
+  costs();
+  $("costs").showModal();
+};
+$("closeCost").onclick = () => $("costs").close();
+$("delivered").oninput = $("spend").oninput = costs;
 function render() {
+  if ($("costs").open) costs();
   const q = $("search").value.toLowerCase();
   const list = data.filter(
     (s) =>
@@ -80,7 +122,10 @@ function render() {
         "</b></div>",
     )
     .join("");
+  const current = list.findIndex((x) => x.id === selected);
+  if (current >= visible) visible = current + 1;
   $("queue").innerHTML = list
+    .slice(0, visible)
     .map(
       (x) =>
         '<button class="shipment ' +
@@ -100,6 +145,15 @@ function render() {
         "</div></button>",
     )
     .join("");
+  if (list.length > visible) {
+    const more = document.createElement("button");
+    more.textContent = "Show next " + Math.min(50, list.length - visible);
+    more.onclick = () => {
+      visible += 50;
+      render();
+    };
+    $("queue").append(more);
+  }
   $("compose").hidden = !s;
   if (!s) {
     $("head").textContent = "No matching shipments";
@@ -145,6 +199,15 @@ function render() {
     "<h2>Shipment details</h2><dl>" +
     Object.entries({
       "Failure reason": reasons[s.reason],
+      "Failed attempt": s.attemptedAt
+        ? new Date(s.attemptedAt).toLocaleString("en-IN", {
+            day: "numeric",
+            month: "short",
+            hour: "numeric",
+            minute: "2-digit",
+            timeZone: "Asia/Kolkata",
+          }) + " IST"
+        : "Unavailable",
       Language: {
         hi: "Hindi",
         ta: "Tamil",
@@ -162,7 +225,7 @@ function render() {
     })
       .map(([k, v]) => "<dt>" + k + "</dt><dd>" + esc(v) + "</dd>")
       .join("") +
-    '</dl><button class="solid" id="take">' +
+    '</dl><button id="chatLink">Open customer chat ↗</button><button class="solid" id="take">' +
     (s.owner ? "Resume assistant" : "Take over chat") +
     "</button><h2>Timeline · IST</h2>" +
     s.history
@@ -186,6 +249,29 @@ function render() {
       )
       .join("");
   $("take").disabled = busy || !["Active", "Human"].includes(s.status);
+  $("chatLink").disabled = s.status === "Opted out";
+  $("chatLink").onclick = async () => {
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      $("notice").textContent = "Allow pop-ups to open the chat";
+      return;
+    }
+    popup.opener = null;
+    try {
+      const r = await fetch("/desk/link", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: s.id }),
+      });
+      if (!r.ok) throw Error();
+      popup.location.replace(
+        "http://127.0.0.1:3001/#" + (await r.json()).token,
+      );
+    } catch {
+      popup.close();
+      $("notice").textContent = "Customer link unavailable.";
+    }
+  };
   $("take").onclick = () => act(s.owner ? "release" : "take");
   operator = operator && s.owner;
   $("operator").disabled = !s.owner;
@@ -199,12 +285,23 @@ function render() {
 async function refresh() {
   const ticket = ++sequence;
   try {
-    const r = await fetch("/desk");
+    const r = await fetch("/desk", {
+      headers: revision ? { "If-None-Match": revision } : {},
+    });
+    if (r.status === 304) {
+      if (ticket === sequence && !busy) render();
+      return;
+    }
     if (!r.ok) throw Error();
     const result = await r.json();
     if (ticket !== sequence) return;
+    revision = r.headers.get("etag") || "";
     data = result.items;
-    $("live").textContent = result.refreshing ? "Syncing" : "● Live sandbox";
+    $("live").textContent = result.syncError
+      ? "Sync delayed"
+      : result.refreshing
+        ? "Syncing"
+        : "● Live sandbox";
     render();
   } catch {
     $("live").textContent = "Disconnected";
@@ -224,6 +321,7 @@ async function act(action, text) {
     });
     if (!r.ok) throw Error();
     if (id === selected) {
+      if (action === "take" || action === "release") $("status").value = "";
       operator = action === "take" || action === "operator";
       if (action === "message") $("message").value = "";
     }
@@ -258,7 +356,11 @@ $("operator").onclick = () => {
   render();
 };
 $("refresh").onclick = refresh;
-for (const id of ["search", "status", "reason"]) $(id).oninput = render;
+for (const id of ["search", "status", "reason"])
+  $(id).oninput = () => {
+    visible = 50;
+    render();
+  };
 refresh();
 setInterval(() => {
   if (!document.hidden && !busy) refresh();

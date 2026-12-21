@@ -1,3 +1,4 @@
+import { registerChat } from "./chat.ts";
 import { predict, responses } from "./intent.ts";
 import { parseAddress, addressCopy } from "./address.ts";
 import {
@@ -5,6 +6,10 @@ import {
   language,
   confirmed,
   schedule,
+  normalize,
+  dateAt,
+  askTime,
+  type Draft,
   type Language,
 } from "./language.ts";
 import Fastify from "fastify";
@@ -26,6 +31,7 @@ export type Session = {
   key: string;
   reason: string;
   brand: string;
+  attemptedAt?: string;
   created: number;
   history: { at: number; role: string; text: string }[];
   pending?: Proposal & { id: string; response: string };
@@ -37,6 +43,7 @@ export type Session = {
   city: string;
   address?: { line1: string; landmark: string };
   locale: Language;
+  draft?: Draft;
 
   awb: string;
   ndr: string;
@@ -45,11 +52,6 @@ export type Session = {
   done?: boolean;
 };
 const reply = (text: string) => ({ messages: text ? [{ text }] : [] });
-function dateAt(now: Date, days: number) {
-  const local = new Date(now.getTime() + 330 * 60000);
-  local.setUTCDate(local.getUTCDate() + days);
-  return local.toISOString().slice(0, 10);
-}
 const phrases = {
   en: [
     "Confirm return?",
@@ -76,9 +78,21 @@ const phrases = {
     "ஆன்லைன் கட்டணம் தேர்ந்தெடுக்கப்பட்டது. கூரியர் இணைப்பை அனுப்பும்.",
   ],
 };
+function initialQuestion(reason: string, locale: Language) {
+  const opening =
+    reason === "ADDRESS_ISSUE"
+      ? addressCopy[locale][3]
+      : reason === "COD_NOT_READY"
+        ? phrases[locale][1] + " " + copy[locale].ask
+        : reason === "CUSTOMER_REFUSED"
+          ? phrases[locale][0] + " " + copy[locale].ask
+          : copy[locale].ask;
+  return opening;
+}
 const optOut =
   /^(stop[.!]?|stop bhejna band karo|unsubscribe)$|\b(?:stop (?:contacting|messaging|texting)|do not contact|don't message) me\b|मैसेज बंद करो|செய்தி அனுப்ப வேண்டாம்/i;
 async function handle(s: Session, text: string, now: Date, tms: Tms) {
+  text = normalize(text);
   s.locale = language(text, s.locale);
   const words = copy[s.locale];
   if (s.stopped) return reply("");
@@ -112,6 +126,8 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
     return reply(response);
   }
   s.proposal = undefined;
+  const draft = s.draft;
+  s.draft = undefined;
   const intent = predict(text);
   const answers = responses[s.locale];
   if (intent === "handoff") {
@@ -129,7 +145,11 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
   )
     return reply(answers[2]);
   if (intent === "other") return reply(answers[3] + " " + words.ask);
-  if (/\b(don't|do not|dont) (return|cancel|switch|pay)/i.test(text))
+  if (
+    /\b(don't|do not|dont|never) (return|cancel|switch|pay)|(?:cancel|return) (?:mat|nahi)|रद्द मत|ரத்து வேண்டாம்/i.test(
+      text,
+    )
+  )
     return reply(words.ask);
   if (
     /never ordered|cancel it|return it|order hi nahi|wapas le|वापस ले|रद्द|திருப்பி அனுப்ப|ரத்து/i.test(
@@ -142,6 +162,12 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
     };
     return reply(phrases[s.locale][0]);
   }
+  if (
+    /\b(?:upi|prepaid|online|return|cancel)\b.*\b(?:nahi|mat|no thanks)\b|(?:ऑनलाइन|रद्द).*नहीं|(?:ஆன்லைன்|ரத்து).*வேண்டாம்|\b(?:no|not) (?:upi|prepaid|online)\b/i.test(
+      text,
+    )
+  )
+    return reply(words.ask);
   if (/upi|pay online|online pay|ऑनलाइन भुगतान|ஆன்லைனில்/i.test(text)) {
     s.proposal = { action: "payment-mode", body: { mode: "prepaid" } };
     return reply(phrases[s.locale][1]);
@@ -149,6 +175,7 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
   const parts = parseAddress(text);
   if (parts) s.address = parts;
   const pincode = text.match(/\b\d{5,6}\b/)?.[0];
+  if (parts && !pincode) return reply(addressCopy[s.locale][0]);
   if (s.address && pincode) {
     const [retry, confirm] = addressCopy[s.locale];
     if (pincode.length !== 6 || !(await tms.serves(pincode)))
@@ -163,11 +190,11 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
       ),
     );
   }
-  const request = schedule(text);
-  if (!request) return reply(words.ask);
-  const { days, slot } = request;
-  const date = dateAt(now, days);
-  if (new Date(date).getUTCDay() === 0) return reply(words.ask);
+  const request = schedule(text, now, draft);
+  s.draft = request.draft;
+  const { date, slot } = request.draft;
+  if (!date || !slot)
+    return reply(askTime[s.locale][request.prompt] ?? words.ask);
   s.proposal = {
     action: "reattempt",
     body: { date, slot, note: "Customer confirmed" },
@@ -176,8 +203,20 @@ async function handle(s: Session, text: string, now: Date, tms: Tms) {
 }
 import { readFile } from "node:fs/promises";
 import type { Ndr } from "./tms.ts";
+export const policySchema = z.record(
+  z.string(),
+  z
+    .object({
+      actions: z.array(z.enum(["address", "rto", "payment-mode", "reattempt"])),
+      languages: z.array(z.enum(["en", "hi", "ta", "hinglish"])).min(1),
+      greeting: z.string().max(60).optional(),
+    })
+    .strict(),
+);
 export function buildApp({
+  policies = {},
   enabled,
+  customer,
   send,
   db,
   workerKey,
@@ -185,7 +224,9 @@ export function buildApp({
   now = () => new Date(),
   demoKey,
 }: {
+  policies?: z.infer<typeof policySchema>;
   enabled: boolean;
+  customer?: import("fastify").FastifyInstance;
   send?: Transport;
   db?: Pool;
   workerKey?: string;
@@ -195,6 +236,8 @@ export function buildApp({
 }) {
   const app = Fastify({ bodyLimit: 8192 });
   const store = new Store(db);
+  const policy = (brand: string) =>
+    Object.hasOwn(policies, brand) ? policies[brand] : undefined;
   app.get("/health", async () => ({ ok: true }));
   app.setErrorHandler((err, _req, res) => {
     res
@@ -202,29 +245,33 @@ export function buildApp({
       .send({ error: "Request could not be completed" });
   });
   const base = "/api/eval/conversations";
-  async function start(awb: string, key: string, provided?: Ndr) {
-    const tms = new Tms(key, send);
-    const event = provided ?? (await tms.lookup(awb));
-    if (!event) return;
+  function initial(event: Ndr, key: string, closed = false): Session {
+    const awb = event.awb;
     const pref = event.customer.preferred_language;
-    const locale =
+    let locale: Language =
       pref === "hi" || pref === "ta" || pref === "hinglish" ? pref : "en";
     const reason = event.reason_code;
+    const config = policy(event.brand ?? "Pilot");
+    if (config && !config.languages.includes(locale))
+      locale = config.languages[0];
+    const restricted =
+      config &&
+      ((reason === "COD_NOT_READY" &&
+        !config.actions.includes("payment-mode")) ||
+        (reason === "CUSTOMER_REFUSED" && !config.actions.includes("rto")));
     const opening =
-      reason === "ADDRESS_ISSUE"
-        ? addressCopy[locale][3]
-        : reason === "COD_NOT_READY"
-          ? phrases[locale][1] + " " + copy[locale].ask
-          : reason === "CUSTOMER_REFUSED"
-            ? phrases[locale][0] + " " + copy[locale].ask
-            : copy[locale].ask;
+      (config?.greeting ? config.greeting + " · " : "") +
+      (restricted ? copy[locale].ask : initialQuestion(reason, locale));
     const tenant = store.fingerprint(key);
     const contact = store.fingerprint(
       tenant + ":" + (event.customer.phone || awb),
     );
-    const stopped = await store.suppressed(contact);
+    const stopped = false;
     const created = now().getTime();
-    const s = await store.start({
+    return {
+      done: closed,
+      outcome: closed ? "archived" : undefined,
+      attemptedAt: event.attempted_at,
       id: randomUUID(),
       version: 0,
       tenant,
@@ -238,8 +285,19 @@ export function buildApp({
       ndr: event.ndr_id,
       city: event.address.city,
       stopped,
-      history: stopped ? [] : [{ at: created, role: "agent", text: opening }],
-    });
+      history: closed ? [] : [{ at: created, role: "agent", text: opening }],
+    };
+  }
+  async function start(awb: string, key: string) {
+    const event = await new Tms(key, send).lookup(awb);
+    if (!event) return;
+    const state = initial(event, key);
+    const stopped = await store.suppressed(state.contact);
+    if (stopped) {
+      state.stopped = true;
+      state.history = [];
+    }
+    const s = await store.start(state);
     return {
       conversation_id: s.id,
       ...reply(stopped || s.stopped ? "" : (s.history[0]?.text ?? "")),
@@ -297,7 +355,32 @@ export function buildApp({
       if (s.pending) return finish(s, true);
       if (s.stopped || (await store.suppressed(s.contact))) return reply("");
       s.history.push({ at: now().getTime(), role: "customer", text });
-      const result = await handle(s, text, now(), new Tms(s.key, send));
+      const config = policy(s.brand);
+      if (
+        config &&
+        s.proposal &&
+        !config.actions.includes(
+          s.proposal.action as (typeof config.actions)[number],
+        )
+      )
+        s.proposal = undefined;
+      let result = await handle(s, text, now(), new Tms(s.key, send));
+      if (
+        config &&
+        !s.done &&
+        !s.pending &&
+        !s.stopped &&
+        !s.owner &&
+        (!config.languages.includes(s.locale) ||
+          (s.proposal &&
+            !config.actions.includes(
+              s.proposal.action as (typeof config.actions)[number],
+            )))
+      ) {
+        s.owner = true;
+        s.proposal = undefined;
+        result = reply(responses[s.locale][0]);
+      }
       if (s.pending) return finish(s, false);
       for (const m of result.messages)
         s.history.push({ at: now().getTime(), role: "agent", text: m.text });
@@ -324,37 +407,45 @@ export function buildApp({
           "SELECT id FROM rescue.sessions WHERE ($1::text IS NULL OR tenant=$1) AND due_at<=now() ORDER BY due_at LIMIT 100",
           [workerKey ? store.fingerprint(workerKey) : null],
         );
-        for (const { id } of due.rows)
-          await serial(id, async () => {
-            const s = await store.get(id);
-            if (
-              !s ||
-              s.done ||
-              s.owner ||
-              s.pending ||
-              s.history.some((m) => m.role === "customer")
-            )
-              return;
-            if (await store.suppressed(s.contact)) {
-              s.stopped = true;
-              await store.save(s);
-              return;
-            }
-            const at = now().getTime();
-            if (s.reminded) {
-              if (at - s.created < 90 * 60000) return;
-              s.owner = true;
-              s.history.push({
-                role: "system",
-                at,
-                text: "No response · assigned to desk",
-              });
-            } else {
-              s.reminded = true;
-              s.history.push({ role: "agent", at, text: copy[s.locale].ask });
-            }
-            await store.save(s);
-          });
+        for (let start = 0; start < due.rows.length; start += 5)
+          await Promise.all(
+            due.rows.slice(start, start + 5).map(({ id }) =>
+              serial(id, async () => {
+                const s = await store.get(id);
+                if (
+                  !s ||
+                  s.done ||
+                  s.owner ||
+                  s.pending ||
+                  s.history.some((m) => m.role === "customer")
+                )
+                  return;
+                if (await store.suppressed(s.contact)) {
+                  s.stopped = true;
+                  await store.save(s);
+                  return;
+                }
+                const at = now().getTime();
+                if (s.reminded) {
+                  if (at - s.created < 90 * 60000) return;
+                  s.owner = true;
+                  s.history.push({
+                    role: "system",
+                    at,
+                    text: "No response · assigned to desk",
+                  });
+                } else {
+                  s.reminded = true;
+                  s.history.push({
+                    role: "agent",
+                    at,
+                    text: copy[s.locale].ask,
+                  });
+                }
+                await store.save(s);
+              }),
+            ),
+          );
       } catch {
         console.warn("Recovery queue unavailable");
       } finally {
@@ -366,42 +457,76 @@ export function buildApp({
       while (running) await new Promise((resolve) => setTimeout(resolve, 50));
     });
   }
-  if (demoKey && db) {
+  if (demoKey) {
     const tenant = store.fingerprint(demoKey);
     const read = () => store.list(tenant);
-    let refreshing = false;
+    let refreshing = false,
+      shuttingDown = false,
+      syncError = false,
+      lastSync = 0;
     async function refresh() {
       if (refreshing) return;
       refreshing = true;
       try {
-        const items = await read();
-        const seen = new Set(items.map((s) => s.ndr));
-        for await (const page of new Tms(demoKey!, send).pages()) {
-          for (const event of page) {
-            if (seen.size >= 50) break;
-            if (!seen.has(event.ndr_id)) {
-              await start(event.awb, demoKey!, event);
-              seen.add(event.ndr_id);
+        const prior = new Map((await read()).map((s) => [s.ndr, s]));
+        const seen = new Set(prior.keys());
+        const client = new Tms(demoKey!, send);
+        for (const status of ["closed", "open"] as const) {
+          for await (const page of client.pages(status)) {
+            if (shuttingDown) return;
+            for (const e of page) {
+              const old = prior.get(e.ndr_id);
+              if (!old) continue;
+              const archive = status === "closed" && !old.done && !old.pending;
+              if (archive || (!old.attemptedAt && e.attempted_at)) {
+                await serial(old.id, async () => {
+                  const current = await store.get(old.id);
+                  if (!current) return;
+                  current.attemptedAt ??= e.attempted_at;
+                  if (archive && !current.pending && !current.done) {
+                    current.outcome = "archived";
+                    current.done = true;
+                    current.proposal = undefined;
+                    current.history.push({
+                      role: "system",
+                      at: now().getTime(),
+                      text: "Closed by carrier",
+                    });
+                  }
+                  await store.save(current);
+                });
+              }
             }
+            const fresh = page.filter(
+              (event) => !seen.has(event.ndr_id) && seen.add(event.ndr_id),
+            );
+            await store.importPage(
+              fresh.map((e) => initial(e, demoKey!, status === "closed")),
+            );
           }
-          break;
         }
+        lastSync = Date.now();
+        syncError = false;
       } finally {
         refreshing = false;
       }
     }
     const sync = () =>
-      refresh().catch(() => console.warn("Sandbox sync delayed"));
+      refresh().catch(() => {
+        syncError = true;
+        console.warn("Sandbox sync delayed");
+      });
     void sync();
     const poll = setInterval(() => {
       void sync();
     }, 180000).unref();
     app.addHook("onClose", async () => {
+      shuttingDown = true;
       clearInterval(poll);
     });
     app.addHook("onRequest", async (req, res) => {
       if (
-        req.headers.host !== app.listeningOrigin?.split("//")[1] &&
+        req.headers.host !== "127.0.0.1:" + (process.env.PORT ?? "3000") &&
         req.headers.host !== "localhost:" + process.env.PORT &&
         req.headers.host !== "localhost:3000"
       )
@@ -437,33 +562,50 @@ export function buildApp({
           await readFile("node_modules/lucide-static/icons/" + id + ".svg"),
         );
     });
-    app.get("/desk", async () => ({
-      refreshing,
-      items: (await read()).map((s) => ({
-        id: s.id,
-        awb: s.awb,
-        reason: s.reason,
-        brand: s.brand,
-        city: s.city,
-        locale: s.locale,
-        history: s.history,
-        owner: s.owner,
-        created: s.created,
-        resolved: s.resolved,
-        outcome: s.outcome,
-        pending: s.pending?.action,
-        proposal: s.proposal?.action,
-        status: s.stopped
-          ? "Opted out"
-          : s.pending
-            ? "Verifying"
-            : s.done
-              ? "Closed"
-              : s.owner
-                ? "Human"
-                : "Active",
-      })),
-    }));
+    app.get("/desk", async (req, res) => {
+      if (db) {
+        const { rows } = await db.query(
+          "SELECT count(*) AS n, coalesce(sum(version),0) AS v FROM rescue.sessions WHERE tenant=$1",
+          [tenant],
+        );
+        const etag =
+          '"' +
+          [rows[0].n, rows[0].v, refreshing, lastSync, syncError].join("-") +
+          '"';
+        res.header("ETag", etag);
+        if (req.headers["if-none-match"] === etag) return res.code(304).send();
+      }
+      return {
+        refreshing,
+        lastSync,
+        syncError,
+        items: (await read()).map((s) => ({
+          id: s.id,
+          awb: s.awb,
+          reason: s.reason,
+          brand: s.brand,
+          city: s.city,
+          locale: s.locale,
+          history: s.history,
+          owner: s.owner,
+          created: s.created,
+          attemptedAt: s.attemptedAt,
+          resolved: s.resolved,
+          outcome: s.outcome,
+          pending: s.pending?.action,
+          proposal: s.proposal?.action,
+          status: s.stopped
+            ? "Opted out"
+            : s.pending
+              ? "Verifying"
+              : s.done
+                ? "Closed"
+                : s.owner
+                  ? "Human"
+                  : "Active",
+        })),
+      };
+    });
     app.post("/desk/action", async (req, res) => {
       const { id, action, text } = z
         .object({
@@ -495,7 +637,34 @@ export function buildApp({
             ].includes(text)
           )
             return res.code(400).send();
-          s.history.push({ at: Date.now(), role: "operator", text });
+          const i = text.startsWith("I’m")
+            ? 0
+            : text.startsWith("Please")
+              ? 1
+              : 2;
+          const translated = {
+            en: [text, text, text],
+            hi: [
+              "मैं आपके पार्सल की जानकारी देख रहा हूँ।",
+              "कृपया डिलीवरी का दिन बताएं।",
+              "मैं कूरियर से पूछता हूँ।",
+            ],
+            hinglish: [
+              "Shipment check kar raha hoon.",
+              "Delivery ka din bataiye.",
+              "Courier se check karta hoon.",
+            ],
+            ta: [
+              "உங்கள் பார்சல் விவரங்களைப் பார்க்கிறேன்.",
+              "டெலிவரி செய்ய வேண்டிய நாளைக் கூறவும்.",
+              "கூரியரிடம் விசாரிக்கிறேன்.",
+            ],
+          };
+          s.history.push({
+            at: Date.now(),
+            role: "operator",
+            text: translated[s.locale][i],
+          });
         } else if (action === "take" || action === "release") {
           s.owner = action === "take";
           s.proposal = undefined;
@@ -510,6 +679,50 @@ export function buildApp({
       });
     });
   }
+  if (customer && demoKey)
+    registerChat(
+      app,
+      customer,
+      store,
+      store.fingerprint(demoKey),
+      now,
+      turn,
+      async (id, locale) =>
+        serial(id, async () => {
+          const s = await store.get(id);
+          if (
+            !s ||
+            s.stopped ||
+            s.done ||
+            s.pending ||
+            (await store.suppressed(s.contact))
+          )
+            return;
+          s.locale = locale;
+          const p = s.proposal;
+          const words = copy[locale];
+          const text = !p
+            ? initialQuestion(s.reason, locale)
+            : p.action === "reattempt"
+              ? [
+                  words.confirm,
+                  p.body.date,
+                  words.slots[p.body.slot as keyof typeof words.slots] + "?",
+                ].join(" ")
+              : p.action === "address"
+                ? [
+                    addressCopy[locale][1],
+                    p.body.line1,
+                    p.body.landmark,
+                    p.body.city,
+                    p.body.pincode,
+                  ].join(" · ")
+                : phrases[locale][p.action === "rto" ? 0 : 1];
+          if (!s.owner && s.history.at(-1)?.text !== text)
+            s.history.push({ role: "agent", at: now().getTime(), text });
+          await store.save(s);
+        }),
+    );
   if (enabled) {
     app.post(base, async (req, res) => {
       const { awb, tms_api_key } = z

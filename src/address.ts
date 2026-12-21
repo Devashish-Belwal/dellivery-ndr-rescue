@@ -1,7 +1,7 @@
 export function parseAddress(text: string) {
-  const match = text.match(
-    /((?:(?:flat|house|plot)\s+\d+|[a-z]-\d+).+),\s*([^,]+),\s*[^,]*\d{5,6}/i,
-  );
+  const match = text
+    .replace(/,\s*[^,]*\d{5,6}\s*$/u, "")
+    .match(/((?:(?:flat|house|plot)\s+\d+|[a-z]-\d+).+),\s*([^,]+)\s*$/i);
   if (!match) return;
   const landmark = match[2]
     .replace(/^(near|landmark)\s+|\s+(ke paas|के पास|அருகில்)$/gi, "")

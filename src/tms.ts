@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 const limits = new Map<string, number[]>();
-async function reserve(key: string) {
+async function reserve(key: string, background: boolean) {
   const id = createHash("sha256").update(key).digest("hex");
   for (;;) {
     const now = Date.now();
     for (const [k, v] of limits) if (v.at(-1)! <= now - 60000) limits.delete(k);
     const calls = (limits.get(id) ?? []).filter((x) => x > now - 60000);
-    if (calls.length < 30) {
+    if (calls.length < (background ? 22 : 30)) {
       limits.set(id, [...calls, now]);
       return;
     }
@@ -22,6 +22,7 @@ const feed = z.object({
     z.object({
       awb: z.string(),
       ndr_id: z.string(),
+      attempted_at: z.string().optional(),
       reason_code: z.string(),
       brand: z.string().optional(),
       customer: z.object({
@@ -42,7 +43,8 @@ export class Tms {
   }
   async #request(path: string, init: RequestInit = {}) {
     for (let i = 0; i < 4; i++) {
-      if (this.#send === fetch) await reserve(this.#key);
+      if (this.#send === fetch)
+        await reserve(this.#key, path.includes("per_page="));
       const request = new Request(
         "https://d2fx6o52qv8n2b.cloudfront.net/v1/" + path,
         {
@@ -85,14 +87,14 @@ export class Tms {
     );
     await result.body?.cancel();
   }
-  async *pages() {
+  async *pages(status: "open" | "closed" = "open") {
     let page: number | null = 1;
     const visited = new Set<number>();
     while (page !== null) {
       if (visited.has(page)) throw Error("Repeated feed cursor");
       visited.add(page);
       const response = await this.#request(
-        "ndr?status=open&per_page=50&page=" + page,
+        "ndr?status=" + status + "&per_page=50&page=" + page,
       );
       const batch: z.infer<typeof feed> = feed.parse(await response.json());
       yield batch.data;

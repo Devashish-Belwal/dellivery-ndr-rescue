@@ -149,3 +149,95 @@ test("explicit contact withdrawal overrides scheduling words", async () => {
   assert.deepEqual(writes, [{ url: "/v1/shipments/A1/opt-out", body: {} }]);
   assert.equal(await turn("yes"), "");
 });
+test("keeps an IST date through a language switch and slot correction", async () => {
+  const { turn, writes } = await scenario();
+  assert.match(await turn("परसों"), /समय/);
+  assert.match(await turn("maalai"), /2026-12-23.*மாலை/);
+  assert.match(
+    await turn("yes but afternoon instead"),
+    /2026-12-23.*afternoon/,
+  );
+  assert.equal(writes.length, 0);
+  await turn("confirm");
+  assert.deepEqual(writes[0]?.body, {
+    date: "2026-12-23",
+    slot: "afternoon",
+    note: "Customer confirmed",
+  });
+});
+test("distinguishes prior unavailability from rejecting a new delivery", async () => {
+  const { turn, writes } = await scenario();
+  assert.match(
+    await turn("Main ghar pe nahi tha, kal subah bhejna"),
+    /2026-12-22/,
+  );
+  await turn("kal subah nahi");
+  await turn("haan");
+  assert.equal(writes.length, 0);
+});
+test("native PIN digits and a split address update stay private until confirmed", async () => {
+  const { turn, writes } = await scenario("ADDRESS_ISSUE", "hi");
+  await turn("Flat 45, Park Lane, near Metro Station");
+  assert.match(await turn("पिन ५६००३८"), /Metro Station/);
+  await turn("जी हाँ");
+  assert.equal(writes.length, 1);
+});
+test("an ambiguous date cannot be approved and a Roman Tamil request can be confirmed", async () => {
+  const { turn, writes } = await scenario();
+  await turn("tomorrow or day after tomorrow evening");
+  await turn("yes");
+  assert.equal(writes.length, 0);
+  assert.match(await turn("naalaikku kaalai kondu vaanga"), /காலை/);
+  await turn("aama");
+  assert.equal(writes.length, 1);
+});
+test("declining prepaid in Hinglish never authorizes a mode change", async () => {
+  const { turn, writes } = await scenario("COD_NOT_READY");
+  await turn("UPI nahi chahiye, cash dunga");
+  await turn("haan");
+  assert.equal(writes.length, 0);
+});
+test("a brand can disable prepaid but cannot disable opt-out", async () => {
+  const app = buildApp({
+    enabled: true,
+    policies: {
+      Acme: {
+        actions: ["reattempt"],
+        languages: ["en"],
+        greeting: "Acme support",
+      },
+    },
+    send: async (req) =>
+      req.method === "POST"
+        ? Response.json({ ok: true })
+        : Response.json({
+            data: [
+              {
+                awb: "x",
+                brand: "Acme",
+                ndr_id: "n",
+                reason_code: "COD_NOT_READY",
+                customer: { preferred_language: "hi" },
+                address: { city: "Delhi" },
+              },
+            ],
+          }),
+  });
+  const base = "/api/eval/conversations";
+  const start = await app.inject({
+    url: base,
+    method: "POST",
+    payload: { awb: "x", tms_api_key: "key" },
+  });
+  assert.match(start.body, /Acme support/);
+  assert.doesNotMatch(start.body, /prepaid/);
+  const turn = (text: string) =>
+    app.inject({
+      method: "POST",
+      url: base + "/" + start.json().conversation_id + "/messages",
+      payload: { text },
+    });
+  assert.match((await turn("pay online")).body, /team/);
+  assert.match((await turn("STOP")).body, /opted out/);
+  await app.close();
+});

@@ -394,3 +394,52 @@ footer {
     margin-right: 0;
   }
 }
+.controls {
+  display: flex;
+  gap: 8px;
+}
+dialog {
+  color: inherit;
+  width: min(440px, 94vw);
+  border: 0;
+  border-radius: 18px;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #0c251f80;
+}
+dialog label {
+  font-weight: 600;
+  display: block;
+  margin: 18px 0;
+}
+dialog input {
+  width: 100%;
+  font-weight: 400;
+  margin-top: 7px;
+}
+dialog p {
+  color: #50685e;
+  line-height: 1.5;
+}
+#estimate {
+  background: #ebf7ed;
+  border-radius: 10px;
+  padding: 14px;
+  white-space: pre-line;
+  line-height: 2;
+  font-weight: 600;
+}
+@media (max-width: 550px) {
+  .controls button {
+    font-size: 11px;
+    padding: 8px;
+    gap: 4px;
+  }
+  .controls img {
+    display: none;
+  }
+  .title {
+    flex-wrap: wrap;
+  }
+}

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Delivery help · Dellivery</title>
+    <link rel="stylesheet" href="/chat.css" />
+    <script defer src="/chat.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="mark">
+          <svg
+            width="28"
+            height="28"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linejoin="round"
+          >
+            <path
+              d="M2 7L12 2L22 7V17L12 22L2 17ZM2 7L12 12L22 7M12 12V22M7 4.5L17 9.5V14"
+            />
+          </svg>
+        </div>
+        <div>
+          <strong>Dellivery</strong>
+          <div id="state">Delivery support</div>
+        </div>
+        <select aria-label="Language" id="lang">
+          <option value="en">English</option>
+          <option value="hi">हिंदी</option>
+          <option value="hinglish">Hinglish</option>
+          <option value="ta">தமிழ்</option>
+        </select>
+      </header>
+      <div class="banner">
+        <b id="brand">Private delivery chat</b><span id="awb"></span>
+      </div>
+      <section id="messages" role="log" aria-live="polite"></section>
+      <div role="alert" id="error"></div>
+      <div id="quick"></div>
+      <form>
+        <input
+          disabled
+          autocomplete="off"
+          aria-label="Message"
+          maxlength="1000"
+          required
+          id="message"
+          placeholder="Message"
+        /><button id="send" disabled aria-label="Send">
+          <svg
+            viewBox="0 0 24 24"
+            width="21"
+            height="21"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+          >
+            <path d="M3 3L22 12L3 21L6 12ZM6 12H22" />
+          </svg>
+        </button>
+      </form>
+      <footer id="note">Send STOP to opt out</footer>
+    </main>
+  </body>
+</html>

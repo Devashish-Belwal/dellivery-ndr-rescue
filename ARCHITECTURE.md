@@ -14,9 +14,15 @@ A per-session queue serializes turns. A conditional version update persists the 
 
 Unanswered chats get one reminder after 30 minutes and transfer after 90 minutes. Replies, suppression or manual takeover cancel timers. The pilot acknowledges STOP once and suppresses future outreach.
 
+## Feed and customer boundaries
+
+The poller reads closed and open pages to the end, revisiting the feed every three minutes when the previous sweep has finished. Batches are inserted under the unique tenant and NDR constraint. A restart rescans the feed and skips committed rows. Closed historical events produce no greeting. The rolling budget restricts feed requests to 22 per minute within 30 total per key. The desk uses revision tags and renders a limited window over the filtered dataset.
+
+Only the local desk issues encrypted passes. The separate customer listener accepts a pass scoped to a session with a 24-hour expiry and returns customer-visible messages, brand and the last four AWB characters. Browser fragments keep passes out of the initial HTTP request. The client moves the pass to session storage and strips the fragment. Neither listener should be public until authentication, HTTPS and abuse controls are ready.
+
 ## Before public rollout
 
-- Add authenticated roles, standalone signed customer links, managed secrets, retention limits and inbound request quotas.
-- The local cohort is capped at 50 first-page records. Extend the tested pagination client into a checkpointed poller. Replace the single-process rolling limiter with a distributed budget.
-- Add persistent review queues for permanent errors and interrupted actions, worker leases, stronger date and address handling, language review, brand policies and cost reporting.
+- Add authenticated roles, link revocation, managed secrets, retention limits and inbound request quotas.
+- Replace the single-process rolling limiter with a distributed budget.
+- Add persistent review queues for permanent errors and interrupted actions, worker leases, stronger date and address handling, native-speaker review and an automated reconciliation feed for billing.
 - The console measures time from chat opening. Verified interventions are a proxy for recovery. Final carrier delivery and billing outcomes are unavailable.
