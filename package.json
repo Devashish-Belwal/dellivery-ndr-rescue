@@ -1,0 +1,24 @@
+{
+  "name": "dellivery-ndr-rescue",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.18.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc && prettier --check . && npm test",
+    "format": "prettier --write .",
+    "replay": "node test/replay.ts"
+  },
+  "dependencies": {
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3"
+  }
+}

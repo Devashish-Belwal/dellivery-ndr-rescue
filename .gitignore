@@ -1,0 +1,11 @@
+node_modules/
+.local/
+.env*
+!.env.example
+*.log
+coverage/
+dist/
+*.sqlite*
+*.jsonl
+*.zip
+*.pem
