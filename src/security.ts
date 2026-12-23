@@ -39,17 +39,37 @@ export function protect(app: FastifyInstance, origin?: string) {
       return res.code(403).send();
   });
 }
+type Role = "judge" | "operator";
+declare module "fastify" {
+  interface FastifyRequest {
+    deskRole?: Role;
+  }
+}
+const judgeRoutes = new Set([
+  "/desk",
+  "/desk/logout",
+  "/desk/action",
+  "/desk/link",
+]);
 export function authorize(
   app: FastifyInstance,
   secret: string,
   secure: boolean,
+  judgeHash?: string,
 ) {
   if (secret.length < 32)
     throw Error(
       "Use a randomly generated DESK_SECRET of at least 32 characters",
     );
   const expected = digest(secret);
-  const sessions = new Map<string, number>();
+  if (
+    judgeHash &&
+    (!/^[a-f0-9]{64}$/.test(judgeHash) ||
+      judgeHash === expected.toString("hex"))
+  )
+    throw Error("Invalid or reused judge credential");
+  const judge = judgeHash ? Buffer.from(judgeHash, "hex") : undefined;
+  const sessions = new Map<string, { role: Role; until: number }>();
   app.register(cookie);
   app.addHook("onRequest", async (req, res) => {
     const path = req.routeOptions.url ?? "";
@@ -59,19 +79,29 @@ export function authorize(
     )
       return;
     const id = req.cookies?.desk;
-    if (!id || (sessions.get(id) ?? 0) <= Date.now())
+    const session = id && sessions.get(id);
+    if (!session || session.until <= Date.now())
       return res.code(401).send({ error: "Sign in required" });
+    if (session.role === "judge" && !judgeRoutes.has(path))
+      return res.code(403).send({ error: "Operator required" });
+    req.deskRole = session.role;
   });
   app.post("/desk/login", async (req, res) => {
     const value = (req.body as { password?: unknown })?.password;
-    if (typeof value !== "string" || !timingSafeEqual(digest(value), expected))
-      return res.code(401).send({ error: "Sign in failed" });
-    for (const [id, until] of sessions)
+    const hash = typeof value === "string" ? digest(value) : undefined;
+    const role =
+      hash && timingSafeEqual(hash, expected)
+        ? "operator"
+        : hash && judge && timingSafeEqual(hash, judge)
+          ? "judge"
+          : undefined;
+    if (!role) return res.code(401).send({ error: "Sign in failed" });
+    for (const [id, { until }] of sessions)
       if (until <= Date.now()) sessions.delete(id);
     if (req.cookies.desk) sessions.delete(req.cookies.desk);
     if (sessions.size >= 100) return res.code(429).send();
     const id = randomBytes(32).toString("base64url");
-    sessions.set(id, Date.now() + 8 * 3600000);
+    sessions.set(id, { role, until: Date.now() + 8 * 3600000 });
     res.setCookie("desk", id, {
       path: "/desk",
       sameSite: "strict",

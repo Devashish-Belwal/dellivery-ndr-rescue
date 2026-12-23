@@ -325,6 +325,7 @@ export function buildApp({
   policies = {},
   reason,
   deskSecret,
+  judgeHash,
   deskOrigin,
   chatOrigin,
   enabled,
@@ -338,6 +339,7 @@ export function buildApp({
   demoKey,
 }: {
   deskSecret?: string;
+  judgeHash?: string;
   deskOrigin?: string;
   chatOrigin?: string;
   reason?: Reasoner;
@@ -355,7 +357,7 @@ export function buildApp({
   const app = Fastify({ bodyLimit: 8192 });
   protect(app, deskOrigin);
   if (customer) protect(customer, chatOrigin);
-  if (deskSecret) authorize(app, deskSecret, !!deskOrigin);
+  if (deskSecret) authorize(app, deskSecret, !!deskOrigin, judgeHash);
   const store = new Store(db);
   const policy = (brand: string) =>
     Object.hasOwn(policies, brand) ? policies[brand] : undefined;
@@ -700,6 +702,7 @@ export function buildApp({
         if (req.headers["if-none-match"] === etag) return res.code(304).send();
       }
       return {
+        role: req.deskRole ?? "operator",
         chatOrigin: chatOrigin ?? "http://127.0.0.1:3001",
         refreshing,
         lastSync,

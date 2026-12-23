@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+let judge = false;
 let chatOrigin = "";
 $("login").onsubmit = async (e) => {
   e.preventDefault();
@@ -277,6 +278,7 @@ function render() {
       .join("");
   $("take").disabled = busy || !["Active", "Human"].includes(s.status);
   $("chatLink").disabled = s.status === "Opted out";
+  $("revoke").style.display = judge ? "none" : "";
   $("revoke").onclick = async () => {
     if (!confirm("Disable all existing customer links for this shipment?"))
       return;
@@ -338,12 +340,15 @@ async function refresh() {
     revision = r.headers.get("etag") || "";
     data = result.items;
     chatOrigin = result.chatOrigin;
+    judge = result.role === "judge";
     document.body.classList.remove("locked");
-    $("live").textContent = result.syncError
-      ? "Sync delayed"
-      : result.refreshing
-        ? "Syncing"
-        : "● Live sandbox";
+    $("live").textContent =
+      (judge ? "Judge · " : "") +
+      (result.syncError
+        ? "Sync delayed"
+        : result.refreshing
+          ? "Syncing"
+          : "● Live sandbox");
     render();
   } catch {
     $("live").textContent = "Disconnected";

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import Fastify from "fastify";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildApp } from "../src/app.ts";
@@ -36,4 +38,41 @@ test("desk data requires login, rejects foreign origins and expires after logout
   assert.equal((await get(cookie)).statusCode, 401);
   for (let i = 0; i < 6; i++) await login("wrong");
   assert.equal((await login("wrong")).statusCode, 429);
+});
+test("judge can inspect the sandbox but cannot revoke customer passes", async (t) => {
+  const password = crypto.randomUUID();
+  const customer = Fastify();
+  t.after(() => customer.close());
+  const app = buildApp({
+    customer,
+    deskOrigin: "https://desk.example",
+    enabled: true,
+    demoKey: "fixture",
+    deskSecret: crypto.randomUUID(),
+    judgeHash: createHash("sha256").update(password).digest("hex"),
+    send: async () => Response.json({ data: [], next_page: null }),
+  });
+  t.after(() => app.close());
+  const login = await app.inject({
+    method: "POST",
+    url: "/desk/login",
+    payload: { password },
+  });
+  assert.equal(login.statusCode, 200);
+  const headers = { cookie: String(login.headers["set-cookie"]).split(";")[0] };
+  assert.equal(
+    (await app.inject({ url: "/desk", headers })).json().role,
+    "judge",
+  );
+  assert.equal(
+    (
+      await app.inject({
+        method: "POST",
+        url: "/desk/revoke",
+        headers,
+        payload: { id: crypto.randomUUID() },
+      })
+    ).statusCode,
+    403,
+  );
 });

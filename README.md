@@ -1,6 +1,17 @@
 # Dellivery NDR Rescue
 
-Local FDE pilot. Filter sandbox shipments, simulate customer messages, check the timeline and take over a chat. Confirmations change real sandbox records.
+Rescue helps a delivery team handle failed deliveries in English, Hindi, Hinglish and Tamil. The shared demo uses 2,000 sandbox events. Confirmations update the sandbox and other judges can see the conversation. Use fictional details only.
+
+## Demo
+
+1. Open the [live delivery desk](https://rescue.dabelwal.online/) in a private window. Enter the judge password supplied privately with the submission. No username is required. Look for **Judge** in the header.
+2. Filter by **Unreachable**. Select an **Active** shipment, or select a **Human** shipment and click **Resume assistant**. Clear the status filter so the shipment stays visible when its status changes.
+3. Click **Open customer chat** and allow the new tab. The [customer site](https://rescue-chat.dabelwal.online/) requires a shipment pass from the desk. Opening the bare URL shows a private-link prompt.
+4. Try “tomorrow morning” or “कल सुबह”. If tomorrow is Sunday, request Monday instead. Check the proposed date in IST. Change the slot to “afternoon” and check the revised proposal before replying “yes”. Watch the desk timeline for the TMS outcome. If it says **Verifying**, wait for reconciliation before trying anything else.
+5. On a second open shipment, click **Take over chat**. Send a message from the customer tab and check that the assistant stays silent. Send an approved operator reply from the desk, check the customer tab, then **Resume assistant**.
+6. Review the queue metrics and **Costs**. A scheduled retry still needs delivery verification. Sign out and close both tabs. Customer passes expire separately after 24 hours.
+
+Judges can interact with the shared sandbox. Only operators can revoke links. Sessions last up to eight hours and end on server restart. To enable judge access on another installation, generate a separate random 32-byte password encoded as base64url and set `JUDGE_HASH` to the lowercase SHA-256 hex digest of that password string. Clear the variable and restart to disable judge access. Keep both passwords out of Git.
 
 ## Setup
 
