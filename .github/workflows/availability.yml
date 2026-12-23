@@ -1,0 +1,37 @@
+name: Public availability
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/availability.yml"]
+permissions: {}
+concurrency:
+  group: availability
+  cancel-in-progress: false
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check TLS, desk login, chat and private queue
+        shell: bash
+        run: |
+          set -euo pipefail
+          check() {
+            local url="$1" expected="$2" marker="$3" status
+            for delay in 0 5 15; do
+              sleep "$delay"
+              if status=$(curl -sS --max-time 10 --proto '=https' -o "$RUNNER_TEMP/response" -w '%{http_code}' "$url") &&
+                [[ "$status" == "$expected" ]] && grep -Fq "$marker" "$RUNNER_TEMP/response"; then
+                echo "OK $url ($status)"
+                return 0
+              fi
+            done
+            echo "::error::Availability check failed for $url"
+            return 1
+          }
+          check https://rescue.dabelwal.online/ 200 desk.js
+          check https://rescue.dabelwal.online/desk 401 'Sign in required'
+          check https://rescue-chat.dabelwal.online/ 200 chat.js
