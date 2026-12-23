@@ -2,6 +2,8 @@
 
 Rescue helps a delivery team handle failed deliveries in English, Hindi, Hinglish and Tamil. The shared demo uses 2,000 sandbox events. Confirmations update the sandbox and other judges can see the conversation. Use fictional details only.
 
+[Two-page discovery brief](docs/discovery.pdf) · [Rubric and evidence](docs/submission.md) · [Architecture](ARCHITECTURE.md) · [20-minute demo](docs/walkthrough.md)
+
 ## Demo
 
 1. Open the [live delivery desk](https://rescue.dabelwal.online/) in a private window. Enter the judge password supplied privately with the submission. No username is required. Look for **Judge** in the header.
@@ -35,13 +37,19 @@ Allowed actions are reattempt, address, payment-mode and rto. Languages are en, 
 
 ## Verification
 
+Use a **fresh sandbox tenant** for evaluation. The public API rejects the desk's DEMO_KEY and desk conversation IDs. Keep the credentials private.
+
 POST /api/eval/conversations with {"awb":"YOUR_AWB","tms_api_key":"YOUR_KEY"}. Send {"text":"tomorrow morning"} to POST /api/eval/conversations/{conversation_id}/messages. Keep IDs and keys private.
 
 - npm run check runs strict TypeScript, formatting and synthetic tests.
 - npm run integration uses the migrated database and retains synthetic rows. It tests restart recovery and accelerated handoff with a simulated carrier.
 - npm run replay needs .local/pilot/sample_conversations.jsonl from pack v1.1. It checks write timing, route and payload using a fixed Monday. The mock accepts all six-digit PINs. A separate test covers unserved PINs. The runner also checks replies, readbacks, confirmation, safety, timing and handoff. See [evaluation results](docs/evaluation.md).
-- npm run challenge runs 101 checks, including [64 multilingual scenarios](docs/multilingual.md). npm run probe compares first-turn behavior with and without the local model. Both require npm run model.
+- npm run challenge runs 153 checks, including [64 multilingual scenarios](docs/multilingual.md) and [52 additional cases](docs/final-evaluation.md). npm run probe compares first-turn behavior with and without the local model. Both require npm run model.
 
 See the [deployment and security review](docs/operations.md) for monitoring, database privileges and known limitations.
 
-Codex assisted with implementation, testing and UI design. The local runtime combines character trigrams, a multilingual MiniLM encoder when enabled, and deterministic policies for actions. No external model receives messages. See [architecture](ARCHITECTURE.md) and [discovery](docs/discovery.md).
+## Scope and AI use
+
+The pilot supports decision-making and sandbox write-back. It has no outbound messaging provider, payment collection or access to final delivery receipts. Shared judge access is intended for fictional sandbox data. Human review is still needed for ambiguous requests, native phrasing and disputed bookings.
+
+Codex assisted with implementation, test design, UI, documentation, deployment and review. A separate Codex evaluator wrote new test inputs before running them. First-pass results and post-fix results are reported separately. The local runtime combines character trigrams, a multilingual MiniLM encoder when enabled, and deterministic policies for actions. No external model receives messages. See [architecture](ARCHITECTURE.md) and [discovery](docs/discovery.md).
