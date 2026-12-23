@@ -14,7 +14,7 @@
     "migrate": "node --env-file=.env src/migrate.ts",
     "integration": "node --env-file=.env --test test/recovery.ts",
     "model": "node scripts/model.mjs",
-    "challenge": "node --test test/challenge.ts test/semantic.ts",
+    "challenge": "node --test test/challenge.ts test/semantic.ts test/multilingual.ts",
     "desk:copy": "pwsh -NoProfile -File scripts/copy-password.ps1",
     "probe": "node test/holdout.ts"
   },

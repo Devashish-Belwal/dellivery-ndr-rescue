@@ -10,30 +10,30 @@ test("customer passes have one shipment, no operator controls, expire and reject
     customer: chat,
     demoKey: "sandbox",
     now: () => new Date(clock),
-    send: async () =>
-      Response.json({
-        data: [
-          {
-            awb: "A1",
-            ndr_id: "N1",
-            reason_code: "ADDRESS_ISSUE",
-            address: { city: "Delhi" },
-            customer: {},
-          },
-        ],
-      }),
+    send: async (request) =>
+      new URL(request.url).searchParams.get("status") === "closed"
+        ? Response.json({ data: [] })
+        : Response.json({
+            data: [
+              {
+                awb: "A1",
+                ndr_id: "N1",
+                reason_code: "ADDRESS_ISSUE",
+                address: { city: "Delhi" },
+                customer: {},
+              },
+            ],
+          }),
   });
   t.after(async () => {
     await app.close();
     await chat.close();
   });
-  const start = await app.inject({
+  const queue = await app.inject({
     headers: { host: "localhost:3000" },
-    url: "/api/eval/conversations",
-    method: "POST",
-    payload: { awb: "A1", tms_api_key: "sandbox" },
+    url: "/desk",
   });
-  const id = start.json().conversation_id;
+  const id = queue.json().items[0].id;
   const link = await app.inject({
     headers: { host: "localhost:3000" },
     url: "/desk/link",

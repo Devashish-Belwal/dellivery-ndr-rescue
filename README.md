@@ -40,6 +40,8 @@ POST /api/eval/conversations with {"awb":"YOUR_AWB","tms_api_key":"YOUR_KEY"}. S
 - npm run check runs strict TypeScript, formatting and synthetic tests.
 - npm run integration uses the migrated database and retains synthetic rows. It tests restart recovery and accelerated handoff with a simulated carrier.
 - npm run replay needs .local/pilot/sample_conversations.jsonl from pack v1.1. It checks write timing, route and payload using a fixed Monday. The mock accepts all six-digit PINs. A separate test covers unserved PINs. The runner also checks replies, readbacks, confirmation, safety, timing and handoff. See [evaluation results](docs/evaluation.md).
-- npm run challenge runs 36 additional scenarios and a semantic handoff check. npm run probe compares first-turn behavior with and without the local model. Both require npm run model.
+- npm run challenge runs 101 checks, including [64 multilingual scenarios](docs/multilingual.md). npm run probe compares first-turn behavior with and without the local model. Both require npm run model.
+
+See the [deployment and security review](docs/operations.md) for monitoring, database privileges and known limitations.
 
 Codex assisted with implementation, testing and UI design. The local runtime combines character trigrams, a multilingual MiniLM encoder when enabled, and deterministic policies for actions. No external model receives messages. See [architecture](ARCHITECTURE.md) and [discovery](docs/discovery.md).

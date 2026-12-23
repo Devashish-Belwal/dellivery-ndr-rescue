@@ -24,7 +24,7 @@ for (const c of cases) {
   const app = buildApp({
     enabled: true,
     reason,
-    demoKey: "fixture",
+    demoKey: c.gold.action === "no_reply" ? "timer-demo" : undefined,
     scheduler: (fn) => {
       tick = fn;
     },
@@ -37,7 +37,10 @@ for (const c of cases) {
         ]);
         return Response.json({ ok: true });
       }
-      if (req.url.includes("per_page="))
+      if (
+        req.url.includes("per_page=") &&
+        new URL(req.url).searchParams.get("status") === "closed"
+      )
         return Response.json({ data: [], next_page: null });
       if (req.url.includes("pincodes/")) {
         pins.push(req.url.split("/").pop()!);

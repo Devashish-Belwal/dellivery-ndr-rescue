@@ -16,6 +16,8 @@ async function reserve(key: string, background: boolean) {
 import { z } from "zod";
 import { setTimeout as sleep } from "node:timers/promises";
 export type Transport = (request: Request) => Promise<Response>;
+// Only locally constructed messages may be displayed in the operator timeline.
+export class CarrierRejection extends Error {}
 const feed = z.object({
   next_page: z.number().int().positive().nullish(),
   data: z.array(
@@ -37,9 +39,15 @@ export type Ndr = z.infer<typeof feed>["data"][number];
 export class Tms {
   #key: string;
   #send: Transport;
-  constructor(key: string, send: Transport = fetch) {
+  #onRetry?: (reason: string) => void;
+  constructor(
+    key: string,
+    send: Transport = fetch,
+    onRetry?: (reason: string) => void,
+  ) {
     this.#key = key;
     this.#send = send;
+    this.#onRetry = onRetry;
   }
   async #request(path: string, init: RequestInit = {}) {
     for (let i = 0; i < 4; i++) {
@@ -63,11 +71,24 @@ export class Tms {
       }
       if (response?.ok) return response;
       await response?.body?.cancel();
-      if (response && response.status < 500 && response.status !== 429)
-        throw new Error("TMS rejected request");
+      if (
+        response &&
+        response.status < 500 &&
+        ![408, 429].includes(response.status)
+      )
+        throw new CarrierRejection(
+          "TMS rejected request (HTTP " + response.status + ")",
+        );
       const delay = Number(response?.headers.get("retry-after") ?? 0) * 1000;
-      if (i < 3)
-        await sleep(Math.max(delay, 150 * 2 ** i + Math.random() * 100));
+      if (i < 3) {
+        this.#onRetry?.(request.method + " " + (response?.status ?? "network"));
+        await sleep(
+          Math.max(
+            Number.isFinite(delay) ? delay : 0,
+            150 * 2 ** i + Math.random() * 100,
+          ),
+        );
+      }
     }
     throw new Error("TMS unavailable");
   }
@@ -132,7 +153,7 @@ export class Tms {
       case "reattempt": {
         const slot = shipment.next_attempt;
         if (slot && (slot.date !== body.date || slot.slot !== body.slot))
-          throw Error("Conflicting booking");
+          throw new CarrierRejection("Conflicting booking");
         return slot?.date === body.date && slot?.slot === body.slot;
       }
       case "address":

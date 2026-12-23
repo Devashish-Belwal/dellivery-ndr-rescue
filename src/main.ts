@@ -20,7 +20,10 @@ if (process.env.NODE_ENV === "production") {
     throw Error("Production requires separate HTTPS origins");
 }
 const db = connect();
-const customer = Fastify({ bodyLimit: 8192 });
+const customer = Fastify({
+  bodyLimit: 8192,
+  trustProxy: chatOrigin ? "127.0.0.1" : false,
+});
 const reason =
   process.env.LOCAL_MODEL === "true" ? await loadReasoner() : undefined;
 const app = buildApp({

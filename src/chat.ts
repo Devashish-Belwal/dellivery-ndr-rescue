@@ -10,10 +10,11 @@ export function registerChat(
   store: Store,
   tenant: string,
   now: () => Date,
-  turn: (id: string, text: string) => Promise<unknown>,
+  turn: (id: string, text: string, epoch: number) => Promise<unknown>,
   changeLanguage: (
     id: string,
     locale: import("./language.ts").Language,
+    epoch: number,
   ) => Promise<void>,
 ) {
   const key = Buffer.from(store.fingerprint("customer-links:v1"), "hex");
@@ -104,13 +105,14 @@ export function registerChat(
     if (!s || s.tenant !== tenant || pass.epoch !== (s.linkEpoch ?? 0))
       return res.code(403).send();
     if (body.data.language && !body.data.text) {
-      await changeLanguage(id, body.data.language);
+      await changeLanguage(id, body.data.language, pass.epoch);
       s = (await store.get(id))!;
     }
     if (body.data.text && !s.stopped) {
-      await turn(id, body.data.text);
+      await turn(id, body.data.text, pass.epoch);
       s = (await store.get(id))!;
     }
+    if (!s || (s.linkEpoch ?? 0) !== pass.epoch) return res.code(403).send();
     return {
       brand: s.brand,
       ending: s.awb.slice(-4),

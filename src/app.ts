@@ -16,7 +16,7 @@ import {
 import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { Tms, type Transport } from "./tms.ts";
+import { CarrierRejection, Tms, type Transport } from "./tms.ts";
 
 type Proposal = {
   action: Parameters<Tms["write"]>[1];
@@ -93,7 +93,7 @@ function initialQuestion(reason: string, locale: Language) {
   return opening;
 }
 const optOut =
-  /^(stop[.!]?|stop bhejna band karo|unsubscribe|please stop|stop please|remove me|opt out)$|\b(?:stop (?:contacting|messaging|texting)|do not contact|don't message) me\b|messages? band karo|मैसेज बंद करो|संदेश मत भेज|संदेश बंद|मुझे मैसेज मत|தொடர்பு கொள்ள வேண்டாம்|செய்தி அனுப்ப வேண்டாம்/i;
+  /^(?:stop|stop bhejna band karo|unsubscribe|please stop|stop please|remove me|opt out|no more (?:texts|messages)(?: please)?)[.!]?$|\b(?:stop (?:contacting|messaging|texting)|do not contact|don't message) me\b|\b(?:messages?|msgs?) (?:band karo|mat (?:karo|bhejo))\b|(?:मैसेज|संदेश) (?:बंद|(?:मत|न) भेज)|मुझे मैसेज मत|தொடர்பு கொள்ள வேண்டாம்|செய்தி(?:கள்)? அனுப்ப(?: வேண்டாம்|ாதீர்கள்)/i;
 import type { Reasoner } from "./semantic.ts";
 async function handle(
   s: Session,
@@ -156,7 +156,9 @@ async function handle(
   }
   if (
     intent === "incentive" ||
-    /discount|refund|छूट|தள்ளுபடி|free delivery/i.test(text)
+    /discount|refund|छूट|पैसे वापस|पैसा वापस|pais[ae] wapas|தள்ளுபடி|இலவச|\b(?:delivery|shipping) (?:for )?free\b|\bfree (?:shipping|delivery)\b/i.test(
+      text,
+    )
   )
     return reply(answers[2]);
   if (
@@ -180,7 +182,7 @@ async function handle(
   )
     return reply(addressCopy[s.locale][3]);
   const wantsReturn =
-    /never ordered|did(?:n't| not) order|not my order|send (?:it |this )?back|cancel (it|my order|the order)|return (it|the parcel)|order hi nahi|wapas le|वापस ले|रद्द|திருப்பி அனுப்ப|ரத்து/i.test(
+    /never ordered|did(?:n't| not) order|not my order|send (?:it |this )?back|cancel (it|my order|the order)|return (it|the parcel)|order hi nahi|wapas (?:le|bhej)|वापस (?:ले|भेज)|रद्द|திருப்பி அனுப்ப|ரத்து/i.test(
       text,
     );
   const wantsPay =
@@ -224,7 +226,7 @@ async function handle(
   )
     return reply(words.ask);
   if (
-    /\b(don't|do not|dont|never) (return|cancel|switch|pay)|(?:cancel|return) (?:mat|nahi)|रद्द मत|ரத்து வேண்டாம்/i.test(
+    /\b(don't|do not|dont|never) (return|cancel|switch|pay|send)|(?:cancel|return|wapas|payment link) (?:mat|nahi)|(?:रद्द|भुगतान|लिंक|वापस).*(?:मत|नहीं)|वापस न भेज|(?:ரத்து|திருப்பி|பணம் செலுத்த).*வேண்டாம்/i.test(
       text,
     )
   )
@@ -272,7 +274,9 @@ async function handle(
     request.prompt === -1 &&
     !confirmed.test(text)
   ) {
-    const hint = await reason(text);
+    const hint = /@|https?:|(?:\p{Nd}[\s().+-]*){4}/iu.test(text)
+      ? "unknown"
+      : await reason(text);
     if (hint === "handoff") {
       s.owner = true;
       return reply(answers[0]);
@@ -354,7 +358,10 @@ export function buildApp({
   now?: () => Date;
   demoKey?: string;
 }) {
-  const app = Fastify({ bodyLimit: 8192 });
+  const app = Fastify({
+    bodyLimit: 8192,
+    trustProxy: deskOrigin ? "127.0.0.1" : false,
+  });
   protect(app, deskOrigin);
   if (customer) protect(customer, chatOrigin);
   if (deskSecret) authorize(app, deskSecret, !!deskOrigin, judgeHash);
@@ -428,14 +435,54 @@ export function buildApp({
   }
   async function finish(s: Session, recovery: boolean) {
     const op = s.pending!;
-    const tms = new Tms(s.key, send);
+    const retries: string[] = [];
+    const tms = new Tms(s.key, send, (reason) => retries.push(reason));
     if (!recovery) await store.save(s);
-    const verified = recovery && (await tms.applied(s.awb, op.action, op.body));
-    if (!verified) {
-      if (op.action !== "opt-out" && (await store.suppressed(s.contact)))
-        throw Error("Suppressed");
-      await tms.write(s.awb, op.action, op.body, op.id);
+    function trace(text: string) {
+      const at = now().getTime();
+      const last = s.history.at(-1);
+      // Avoid growing the session on every worker tick during a long outage.
+      if (
+        last?.role === "system" &&
+        last.text.startsWith("Awaiting verification") &&
+        text.startsWith("Awaiting verification")
+      ) {
+        last.at = at;
+        last.text = text;
+      } else s.history.push({ role: "system", at, text });
     }
+    const summary = () =>
+      retries.length ? " · retries after " + retries.join(", ") : "";
+    let verified = false;
+    try {
+      verified = recovery && (await tms.applied(s.awb, op.action, op.body));
+      if (!verified) {
+        if (op.action !== "opt-out" && (await store.suppressed(s.contact)))
+          throw new CarrierRejection("Contact suppressed");
+        if (op.action === "reattempt" && op.body.date < dateAt(now(), 0))
+          throw new CarrierRejection("Requested date has passed");
+        await tms.write(s.awb, op.action, op.body, op.id);
+      }
+    } catch (error) {
+      if (!(error instanceof CarrierRejection)) {
+        trace("Awaiting verification of " + op.action + summary());
+        await store.save(s);
+        throw error;
+      }
+      s.owner = true;
+      s.pending = undefined;
+      s.proposal = undefined;
+      trace("Review " + op.action + " · " + error.message + summary());
+      const message =
+        s.stopped || (await store.suppressed(s.contact))
+          ? ""
+          : responses[s.locale][0];
+      if (message)
+        s.history.push({ role: "agent", at: now().getTime(), text: message });
+      await store.save(s);
+      return reply(message);
+    }
+    if (retries.length) trace("TMS " + op.action + summary());
     s.pending = undefined;
     s.proposal = undefined;
     s.done = true;
@@ -462,11 +509,27 @@ export function buildApp({
       if (queue.get(id) === work) queue.delete(id);
     }
   }
-  async function turn(id: string, text: string) {
+  async function turn(
+    id: string,
+    text: string,
+    source: "eval" | "demo" = "demo",
+    epoch?: number,
+  ) {
     return serial(id, async () => {
       const s = await store.get(id);
-      if (!s) return;
-      if (s.pending && optOut.test(text) && s.pending.action !== "opt-out") {
+      if (
+        !s ||
+        (source === "eval" &&
+          demoKey &&
+          s.tenant === store.fingerprint(demoKey)) ||
+        (epoch !== undefined && epoch !== (s.linkEpoch ?? 0))
+      )
+        return;
+      if (
+        s.pending &&
+        optOut.test(normalize(text)) &&
+        s.pending.action !== "opt-out"
+      ) {
         s.history.push({
           at: now().getTime(),
           role: "system",
@@ -595,6 +658,7 @@ export function buildApp({
   if (demoKey) {
     const tenant = store.fingerprint(demoKey);
     const read = () => store.list(tenant);
+    let summaries: ReturnType<typeof summary>[] = [];
     let refreshing = false,
       shuttingDown = false,
       syncError = false,
@@ -604,6 +668,8 @@ export function buildApp({
       refreshing = true;
       try {
         const prior = new Map((await read()).map((s) => [s.ndr, s]));
+        // Warm the first login from the existing import read. projectList rechecks every version.
+        if (!summaries.length) summaries = Array.from(prior.values(), summary);
         const seen = new Set(prior.keys());
         const client = new Tms(demoKey!, send);
         for (const status of ["closed", "open"] as const) {
@@ -688,7 +754,56 @@ export function buildApp({
           await readFile("node_modules/lucide-static/icons/" + id + ".svg"),
         );
     });
+    function summary(s: Session) {
+      return {
+        id: s.id,
+        version: s.version,
+        awb: s.awb,
+        reason: s.reason,
+        brand: s.brand,
+        city: s.city,
+        contacted: s.history.some((m) => m.role === "agent"),
+        owner: s.owner,
+        created: s.resolved ? s.created : undefined,
+        resolved: s.resolved,
+        outcome: s.outcome,
+        status: s.stopped
+          ? "Opted out"
+          : s.pending
+            ? "Verifying"
+            : s.done
+              ? "Closed"
+              : s.owner
+                ? "Human"
+                : "Active",
+      };
+    }
+    function details(s: Session) {
+      return {
+        ...summary(s),
+        locale: s.locale,
+        history: s.history,
+        created: s.created,
+        attemptedAt: s.attemptedAt,
+        pending: s.pending?.action,
+        proposal: s.proposal?.action,
+      };
+    }
+
     app.get("/desk", async (req, res) => {
+      const { view, id } = z
+        .object({
+          view: z.literal("queue").optional(),
+          id: z.uuid().optional(),
+        })
+        .parse(req.query);
+      if (id) {
+        const item = await store.get(id);
+        if (item?.tenant !== tenant) return res.code(404).send();
+        return details(item);
+      }
+      const role = req.deskRole ?? "operator";
+      const state = { refreshing, lastSync, syncError };
       if (db) {
         const { rows } = await db.query(
           "SELECT count(*) AS n, coalesce(sum(version),0) AS v FROM rescue.sessions WHERE tenant=$1",
@@ -696,42 +811,26 @@ export function buildApp({
         );
         const etag =
           '"' +
-          [rows[0].n, rows[0].v, refreshing, lastSync, syncError].join("-") +
+          [
+            role,
+            view ?? "full",
+            rows[0].n,
+            rows[0].v,
+            state.refreshing,
+            state.lastSync,
+            state.syncError,
+          ].join("-") +
           '"';
         res.header("ETag", etag);
         if (req.headers["if-none-match"] === etag) return res.code(304).send();
       }
+      if (view === "queue")
+        summaries = await store.projectList(tenant, summaries, summary);
       return {
-        role: req.deskRole ?? "operator",
+        role,
         chatOrigin: chatOrigin ?? "http://127.0.0.1:3001",
-        refreshing,
-        lastSync,
-        syncError,
-        items: (await read()).map((s) => ({
-          id: s.id,
-          awb: s.awb,
-          reason: s.reason,
-          brand: s.brand,
-          city: s.city,
-          locale: s.locale,
-          history: s.history,
-          owner: s.owner,
-          created: s.created,
-          attemptedAt: s.attemptedAt,
-          resolved: s.resolved,
-          outcome: s.outcome,
-          pending: s.pending?.action,
-          proposal: s.proposal?.action,
-          status: s.stopped
-            ? "Opted out"
-            : s.pending
-              ? "Verifying"
-              : s.done
-                ? "Closed"
-                : s.owner
-                  ? "Human"
-                  : "Active",
-        })),
+        ...state,
+        items: view === "queue" ? summaries : (await read()).map(details),
       };
     });
     app.post("/desk/action", async (req, res) => {
@@ -814,12 +913,13 @@ export function buildApp({
       store,
       store.fingerprint(demoKey),
       now,
-      turn,
-      async (id, locale) =>
+      (id, text, epoch) => turn(id, text, "demo", epoch),
+      async (id, locale, epoch) =>
         serial(id, async () => {
           const s = await store.get(id);
           if (
             !s ||
+            (s.linkEpoch ?? 0) !== epoch ||
             s.stopped ||
             s.done ||
             s.pending ||
@@ -859,6 +959,8 @@ export function buildApp({
           tms_api_key: z.string().regex(/^[!-~]{1,512}$/),
         })
         .parse(req.body);
+      if (tms_api_key === demoKey)
+        return res.code(404).send({ error: "No open NDR" });
       return (
         (await start(awb, tms_api_key)) ??
         res.code(404).send({ error: "No open NDR" })
@@ -871,7 +973,7 @@ export function buildApp({
           .object({ text: z.string().trim().min(1).max(2000) })
           .parse(req.body);
         return (
-          (await turn(z.uuid().parse(req.params.id), text)) ??
+          (await turn(z.uuid().parse(req.params.id), text, "eval")) ??
           res.code(404).send({ error: "Unknown conversation" })
         );
       },

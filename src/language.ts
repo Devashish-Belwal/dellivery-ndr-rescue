@@ -47,7 +47,7 @@ export function language(text: string, last: Language): Language {
 }
 
 export const confirmed =
-  /^(?:yes(?:,? correct)?|confirm(?:ed)?|please confirm|haan(?: sahi hai| ji)?|(?:जी )?हाँ(?:,? सही है)?|हां|ठीक है|ஆம்(?:,? சரி)?|சரி|aama|seri)[.!।]*$/i;
+  /^(?:yes(?:,? (?:correct|please))?|confirm(?:ed)?|please confirm|haan(?: sahi hai| ji)?|(?:जी )?हाँ(?:,? सही है| जी)?|हां|ठीक है|ஆம்(?:,? சரி)?|ஆமாம்|சரி|aama|seri)[.!।]*$/i;
 export type Draft = { date?: string; slot?: keyof typeof copy.en.slots };
 export function dateAt(now: Date, offset: number) {
   return new Date(now.getTime() + 19800000 + offset * 86400000)
@@ -71,9 +71,9 @@ const days = [
   /in (?:3|three) days|तीन दिन बाद|மூன்று நாட்களில்/i,
 ];
 const slots = {
-  morning: /morning|subah|सुबह|காலை|kaalai/i,
+  morning: /morning|subah|savere|सुबह|सवेरे|காலை|kaalai/i,
   afternoon:
-    /after lunch|lunch ?time|noon|afternoon|dopahar|dopaher|dopehar|दोपहर|மதியம்|mathiyam/i,
+    /after lunch|lunch ?time|noon|afternoon|dopahar|dopaher|dopehar|दोपहर|மதியம்|பிற்பகல்|mathiyam/i,
   evening: /evening|shaam|sham|शाम|மாலை|maalai/i,
 };
 export const askTime = {
@@ -105,7 +105,7 @@ export function schedule(text: string, now: Date, draft: Draft = {}) {
   );
   // A negated first clause can be replaced by an explicit, complete alternative.
   const alternative = text.match(
-    /^(?:kal|aaj|parso|tomorrow|today|कल|आज)\s+(?:nahi|nahin|नहीं|doesn't work)[,;]\s*(.+)$/i,
+    /^(?:(?:kal|aaj|parso|tomorrow|today|कल|आज)\s+)?(?:nahi|nahin|नहीं|doesn't work|no|இல்லை)[,;]\s*(.+)$/i,
   );
   if (
     alternative &&
@@ -152,7 +152,7 @@ export function schedule(text: string, now: Date, draft: Draft = {}) {
   if (
     offsets.length + Number(!!explicit) > 1 ||
     matches.length > 1 ||
-    /\b(?:no(?! idea)|not|don't|cancel|nahi|yesterday|sunday)\b|मत |வேண்டாம்|रविवार|ஞாயிறு/i.test(
+    /\b(?:no(?! idea)|not|don't|can't|cannot|won't|doesn't|cancel|nahin?|yesterday|sunday)\b|मत |வேண்டாம்|இல்லை|रविवार|ஞாயிறு/i.test(
       text,
     )
   )

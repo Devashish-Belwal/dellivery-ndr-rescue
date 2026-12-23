@@ -60,6 +60,9 @@ export class Store {
   }
   async start(s: Session) {
     if (!this.db) {
+      for (const existing of this.memory.values())
+        if (existing.tenant === s.tenant && existing.ndr === s.ndr)
+          return structuredClone(existing);
       this.memory.set(s.id, structuredClone(s));
       return s;
     }
@@ -90,7 +93,10 @@ ON CONFLICT(tenant,ndr) DO UPDATE SET ndr=excluded.ndr RETURNING id,payload`,
     if (!result.rowCount) throw Error("Concurrent update");
   }
   async suppressed(contact: string) {
-    if (!this.db) return false;
+    if (!this.db)
+      return [...this.memory.values()].some(
+        (s) => s.contact === contact && s.stopped,
+      );
     return !!(
       await this.db.query(
         "SELECT 1 FROM rescue.sessions WHERE contact=$1 AND stopped LIMIT 1",
@@ -131,6 +137,28 @@ ON CONFLICT(tenant,ndr) DO NOTHING`,
         input.map((s) => this.due(s)),
         input.map((s) => !!s.stopped),
       ],
+    );
+  }
+  // Only the demo desk calls this, with a tenant-local snapshot of safe summary fields.
+  async projectList<T extends { id: string; version: number }>(
+    tenant: string,
+    previous: readonly T[],
+    project: (s: Session) => T,
+  ) {
+    if (!this.db || !previous.length)
+      return (await this.list(tenant)).map(project);
+    const known = new Map(previous.map((item) => [item.id, item]));
+    const { rows } = await this.db.query(
+      `SELECT s.id,
+              CASE WHEN prior.version IS DISTINCT FROM s.version THEN s.payload END AS payload
+         FROM rescue.sessions AS s
+         LEFT JOIN unnest($2::uuid[], $3::integer[]) AS prior(id,version) ON prior.id=s.id
+        WHERE s.tenant=$1
+        ORDER BY s.version DESC,s.updated DESC,s.id`,
+      [tenant, previous.map((x) => x.id), previous.map((x) => x.version)],
+    );
+    return rows.map((r) =>
+      r.payload ? project(this.decode(r.id, r.payload)) : known.get(r.id)!,
     );
   }
   async list(tenant: string) {

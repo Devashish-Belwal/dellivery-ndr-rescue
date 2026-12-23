@@ -94,6 +94,37 @@ $("costBtn").onclick = () => {
 };
 $("closeCost").onclick = () => $("costs").close();
 $("delivered").oninput = $("spend").oninput = costs;
+
+let detail, loading;
+async function loadDetail(item) {
+  if (loading?.id === item.id && loading.version === item.version) return;
+  loading?.controller.abort();
+  const controller = new AbortController();
+  loading = { id: item.id, version: item.version, controller };
+  try {
+    const r = await fetch("/desk?id=" + encodeURIComponent(item.id), {
+      signal: controller.signal,
+    });
+    if (r.status === 401) {
+      location.reload();
+      return;
+    }
+    if (!r.ok) throw Error();
+    const value = await r.json();
+    if (controller.signal.aborted || selected !== item.id) return;
+    detail = value;
+    render();
+  } catch {
+    if (controller.signal.aborted || selected !== item.id) return;
+    $("thread").textContent = "Unable to load the conversation. ";
+    const retry = document.createElement("button");
+    retry.textContent = "Retry";
+    retry.onclick = () => loadDetail(item);
+    $("thread").append(retry);
+  } finally {
+    if (loading?.controller === controller) loading = undefined;
+  }
+}
 function render() {
   if ($("costs").open) costs();
   const q = $("search").value.toLowerCase();
@@ -103,12 +134,12 @@ function render() {
       (!$("reason").value || s.reason === $("reason").value) &&
       [s.awb, s.brand, s.city].join(" ").toLowerCase().includes(q),
   );
-  const s = list.find((x) => x.id === selected) || list[0];
-  if (selected !== s?.id) {
+  const row = list.find((x) => x.id === selected) || list[0];
+  if (selected !== row?.id) {
     operator = false;
     $("message").value = "";
   }
-  selected = s?.id;
+  selected = row?.id;
   $("count").textContent = list.length;
   const resolved = list.filter((x) => x.resolved && x.outcome !== "opt-out");
   const rescued = resolved.filter((x) => x.outcome !== "rto");
@@ -119,11 +150,7 @@ function render() {
   const median =
     (durations[mid] + durations[Math.floor((durations.length - 1) / 2)]) / 2;
   $("metrics").innerHTML = [
-    [
-      "message-circle",
-      "Contacted",
-      list.filter((x) => x.history.some((y) => y.role === "agent")).length,
-    ],
+    ["message-circle", "Contacted", list.filter((x) => x.contacted).length],
     ["headphones", "Human support", list.filter((x) => x.owner).length],
     ["circle-check", "Resolved", resolved.length],
     [
@@ -157,7 +184,7 @@ function render() {
     .map(
       (x) =>
         '<button class="shipment ' +
-        (x === s ? "active" : "") +
+        (x === row ? "active" : "") +
         '" data-id="' +
         x.id +
         '"><div class="rowtop">' +
@@ -182,13 +209,25 @@ function render() {
     };
     $("queue").append(more);
   }
-  $("compose").hidden = !s;
-  if (!s) {
+  $("compose").hidden = true;
+  if (!row) {
+    loading?.controller.abort();
+    loading = detail = undefined;
     $("head").textContent = "No matching shipments";
     $("thread").innerHTML = $("detail").innerHTML = "";
     signature = "";
     return;
   }
+  if (detail?.id !== row.id || detail.version < row.version) {
+    signature = "";
+    $("thread").textContent = "Loading conversation…";
+    $("head").textContent = row.awb;
+    $("detail").replaceChildren();
+    loadDetail(row);
+    return;
+  }
+  const s = detail;
+  $("compose").hidden = false;
   $("head").innerHTML =
     "<div><b>" +
     esc(s.brand) +
@@ -199,7 +238,7 @@ function render() {
     '</div></div><span class="tag">' +
     esc(s.status) +
     "</span>";
-  const sig = s.id + s.history.length;
+  const sig = s.id + s.version;
   if (sig !== signature) {
     signature = sig;
     $("thread").innerHTML = s.history
@@ -320,18 +359,21 @@ function render() {
   $("submit").disabled =
     busy || ["Opted out", "Verifying", "Closed"].includes(s.status);
 }
-async function refresh() {
+let refreshing = false;
+async function refresh(redraw = false) {
+  refreshing = true;
   const ticket = ++sequence;
   try {
-    const r = await fetch("/desk", {
+    const r = await fetch("/desk?view=queue", {
       headers: revision ? { "If-None-Match": revision } : {},
     });
+    if (ticket !== sequence) return;
     if (r.status === 401) {
       if (!document.body.classList.contains("locked")) location.reload();
       return;
     }
     if (r.status === 304) {
-      if (ticket === sequence && !busy) render();
+      if (ticket === sequence && !busy && redraw) render();
       return;
     }
     if (!r.ok) throw Error();
@@ -351,11 +393,18 @@ async function refresh() {
           : "● Live sandbox");
     render();
   } catch {
-    $("live").textContent = "Disconnected";
+    if (ticket === sequence) {
+      revision = "";
+      $("live").textContent = "Disconnected";
+      if (document.body.classList.contains("locked"))
+        $("loginError").textContent = "Queue unavailable. Please retry.";
+    }
+  } finally {
+    if (ticket === sequence) refreshing = false;
   }
 }
 async function act(action, text) {
-  if (busy) return;
+  if (busy || $("compose").hidden) return;
   busy = true;
   $("notice").textContent = "";
   const id = selected;
@@ -377,7 +426,7 @@ async function act(action, text) {
       "Action not confirmed. Check the timeline before retrying.";
   } finally {
     busy = false;
-    await refresh();
+    await refresh(true);
   }
 }
 $("compose").onsubmit = (e) => {
@@ -387,7 +436,7 @@ $("compose").onsubmit = (e) => {
 };
 $("queue").onclick = (e) => {
   const el = e.target.closest("button");
-  if (el) {
+  if (el?.dataset.id) {
     selected = el.dataset.id;
     operator = false;
     $("message").value = "";
@@ -410,6 +459,11 @@ for (const id of ["search", "status", "reason"])
   };
 refresh();
 setInterval(() => {
-  if (!document.hidden && !busy && !document.body.classList.contains("locked"))
+  if (
+    !document.hidden &&
+    !busy &&
+    !refreshing &&
+    !document.body.classList.contains("locked")
+  )
     refresh();
 }, 12000);
