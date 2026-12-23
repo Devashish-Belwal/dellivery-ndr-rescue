@@ -51,3 +51,24 @@ test("reads every NDR page despite a temporary rate limit", async () => {
   for await (const page of client.pages()) ids.push(page[0].awb);
   assert.deepEqual(ids, ["A1", "A2"]);
 });
+
+test("recovery recognizes a dispatched payment link without assuming settlement", async () => {
+  for (const [mode, events, applied] of [
+    ["PREPAID_PENDING", ["PAYMENT_LINK_SENT"], true],
+    ["PREPAID_PENDING", [], false],
+    ["COD", ["PAYMENT_LINK_SENT"], false],
+    ["PREPAID", [], true],
+  ] as const) {
+    const client = new Tms("fixture", async (req) => {
+      assert.equal(req.method, "GET");
+      return Response.json({
+        payment_mode: mode,
+        timeline: events.map((event) => ({ event })),
+      });
+    });
+    assert.equal(
+      await client.applied("A1", "payment-mode", { mode: "prepaid" }),
+      applied,
+    );
+  }
+});

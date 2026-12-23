@@ -86,6 +86,7 @@ At week four compare mature cohorts. Target returns below 24% from a 31% baselin
 
 ## If the judge interrupts
 
+- **Was the order paid?** A carrier payment-link event with PREPAID_PENDING means the link was sent. Settlement requires separate evidence. In a fresh sandbox we verified one link after an English confirmation and zero changes after a Tamil refusal.
 - **Why poll?** Missing webhooks can strand cases. The feed uses a maximum of 22 requests per minute within the 30-per-key budget to leave capacity for foreground work.
 - **What if no one replies?** One reminder at 30 minutes, then human ownership at 90 minutes from chat creation. Show the [timer checks](evaluation.md).
 - **What if the live desk is down?** State which dependency failed. Show the offline tests and [discovery goals](discovery.md). Keep simulated results separate from live verification. If time is short, preserve the confirmation, one-key recovery and incident response.

@@ -161,8 +161,19 @@ export class Tms {
         return Object.entries(body).every(
           ([k, v]) => shipment.address?.[k] === v,
         );
-      case "payment-mode":
-        return shipment.payment_mode?.toLowerCase() === "prepaid";
+      case "payment-mode": {
+        const mode = shipment.payment_mode?.toLowerCase();
+        // The sandbox records link dispatch separately from settlement.
+        return (
+          mode === "prepaid" ||
+          (mode === "prepaid_pending" &&
+            Array.isArray(shipment.timeline) &&
+            shipment.timeline.some(
+              (entry: { event?: string }) =>
+                entry?.event === "PAYMENT_LINK_SENT",
+            ))
+        );
+      }
       case "opt-out":
         return shipment.opted_out === true;
       case "rto":
