@@ -103,6 +103,10 @@ export function schedule(text: string, now: Date, draft: Draft = {}) {
     /\bnahi (?:tha|thi|the)\b|\b(?:was|were) not (?:home|available)\b/gi,
     "",
   );
+  text = text.replace(/\bbefore (?:noon|midday|lunch)\b/gi, "morning");
+  // An unpunctuated correction needs an explicit positive preference.
+  if (/^nahin?\s+.+\b(?:sahi|better|theek|thik)\b/i.test(text))
+    text = text.replace(/^nahin?\s+/i, "");
   // A negated first clause can be replaced by an explicit, complete alternative.
   const alternative = text.match(
     /^(?:(?:kal|aaj|parso|tomorrow|today|कल|आज)\s+)?(?:nahi|nahin|नहीं|doesn't work|no|இல்லை)[,;]\s*(.+)$/i,

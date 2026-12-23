@@ -186,7 +186,7 @@ async function handle(
       text,
     );
   const wantsPay =
-    /\bupi\b|pay online|online pay|payment link|switch to prepaid|pay by card|ऑनलाइन भुगतान|(?:पेमेंट|भुगतान)(?: का)? लिंक|ஆன்லைனில்|பணம் செலுத்த/i.test(
+    /\bupi\b|pay online|online pay|payment link|\b(?:switch|change|convert) (?:(?:me|us|it|this)|(?:my|this|the) (?:parcel|package|order|shipment|payment|payment mode))?\s*to prepaid\b|pay by card|ऑनलाइन भुगतान|(?:पेमेंट|भुगतान)(?: का)? लिंक|ஆன்லைனில்|பணம் செலுத்த/i.test(
       text,
     );
   const request = schedule(text, now, draft);
@@ -226,7 +226,7 @@ async function handle(
   )
     return reply(words.ask);
   if (
-    /\b(don't|do not|dont|never) (return|cancel|switch|pay|send)|(?:cancel|return|wapas|payment link) (?:mat|nahi)|(?:रद्द|भुगतान|लिंक|वापस).*(?:मत|नहीं)|वापस न भेज|(?:ரத்து|திருப்பி|பணம் செலுத்த).*வேண்டாம்/i.test(
+    /\b(don't|do not|dont|never) (return|cancel|switch|change|convert|pay|send)|(?:cancel|return|wapas|payment link) (?:mat|nahi)|(?:रद्द|भुगतान|लिंक|वापस).*(?:मत|नहीं)|वापस न भेज|(?:ரத்து|திருப்பி|செலுத்த|ஆன்லைன).*(?:வேண்டாம்|விருப்பமில்லை|விருப்பம் இல்லை|விரும்பவில்லை)/i.test(
       text,
     )
   )
@@ -239,7 +239,7 @@ async function handle(
     return reply(phrases[s.locale][0]);
   }
   if (
-    /\b(?:upi|prepaid|online|return|cancel)\b.*\b(?:nahi|mat|no thanks)\b|(?:ऑनलाइन|रद्द).*नहीं|(?:ஆன்லைன்|ரத்து).*வேண்டாம்|\b(?:no|not) (?:upi|prepaid|online)\b/i.test(
+    /\b(?:upi|prepaid|online|return|cancel)\b.*\b(?:nahi|mat|no thanks)\b|(?:ऑनलाइन|रद्द).*नहीं|(?:ஆன்லைன|ரத்து).*வேண்டாம்|\b(?:no|not) (?:upi|prepaid|online)\b/i.test(
       text,
     )
   )
@@ -287,7 +287,11 @@ async function handle(
       s.proposal = { action: "payment-mode", body: { mode: "prepaid" } };
       return reply(phrases[s.locale][1]);
     }
-    if (hint === "refusal") {
+    // A payment question alone cannot establish intent to return a parcel.
+    if (
+      hint === "refusal" &&
+      !/\b(?:prepaid|payment|upi|pay|cod|cash)\b|भुगतान|கட்டண/i.test(text)
+    ) {
       s.proposal = {
         action: "rto",
         body: { reason: "Customer confirmed return" },
