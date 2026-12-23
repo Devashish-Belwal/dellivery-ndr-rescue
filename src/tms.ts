@@ -145,10 +145,11 @@ export class Tms {
       .parse(await res.json())
       .data.find((e) => e.awb === awb);
   }
+  async shipment(awb: string) {
+    return (await this.#request("shipments/" + encodeURIComponent(awb))).json();
+  }
   async applied(awb: string, action: string, body: Record<string, string>) {
-    const shipment = await (
-      await this.#request("shipments/" + encodeURIComponent(awb))
-    ).json();
+    const shipment = await this.shipment(awb);
     switch (action) {
       case "reattempt": {
         const slot = shipment.next_attempt;

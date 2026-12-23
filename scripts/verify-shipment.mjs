@@ -1,3 +1,4 @@
+import { Tms } from "../src/tms.ts";
 const knownEvents = new Set([
   "NDR_CREATED",
   "NDR_OPENED",
@@ -23,18 +24,7 @@ const knownEvents = new Set([
 export async function verifyShipment(awb, key, send = fetch) {
   if (!key || typeof awb !== "string" || !/^[\w-]{1,100}$/.test(awb))
     throw Error("Configuration required");
-  const response = await send(
-    "https://d2fx6o52qv8n2b.cloudfront.net/v1/shipments/" +
-      encodeURIComponent(awb),
-    {
-      method: "GET",
-      redirect: "error",
-      headers: { Authorization: "Bearer " + key },
-      signal: AbortSignal.timeout(8000),
-    },
-  );
-  if (!response.ok) throw Error("Carrier read failed");
-  const { timeline } = await response.json();
+  const { timeline } = await new Tms(key, send).shipment(awb);
   if (!Array.isArray(timeline)) throw Error("Missing timeline");
   const counts = {};
   for (const entry of timeline) {
