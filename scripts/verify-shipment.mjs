@@ -1,3 +1,5 @@
+import { activeDemoKey } from "../src/demo.ts";
+import { connect } from "../src/db.ts";
 import { Tms } from "../src/tms.ts";
 const knownEvents = new Set([
   "NDR_CREATED",
@@ -37,11 +39,13 @@ export async function verifyShipment(awb, key, send = fetch) {
 
 if (import.meta.main) {
   try {
-    console.log(
-      JSON.stringify(
-        await verifyShipment(process.argv[2], process.env.DEMO_KEY),
-      ),
-    );
+    const db = connect();
+    try {
+      const key = await activeDemoKey(db, process.env.DEMO_KEY);
+      console.log(JSON.stringify(await verifyShipment(process.argv[2], key)));
+    } finally {
+      await db.end();
+    }
   } catch {
     console.error(
       "Shipment check unavailable. Check the reference, demo configuration and carrier availability.",

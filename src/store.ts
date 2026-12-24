@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import {
   createCipheriv,
   createDecipheriv,
@@ -104,15 +104,16 @@ ON CONFLICT(tenant,ndr) DO UPDATE SET ndr=excluded.ndr RETURNING id,payload`,
       )
     ).rowCount;
   }
-  async importPage(input: Session[]) {
+  async importPage(input: Session[], client?: PoolClient) {
     if (!input.length) return;
     if (!this.db) {
       for (const s of input) await this.start(s);
       return;
     }
+    const writer = client ?? this.db;
     const blocked = new Set(
       (
-        await this.db.query(
+        await writer.query(
           "SELECT contact FROM rescue.sessions WHERE stopped AND contact=ANY($1::text[])",
           [input.map((s) => s.contact)],
         )
@@ -123,7 +124,7 @@ ON CONFLICT(tenant,ndr) DO UPDATE SET ndr=excluded.ndr RETURNING id,payload`,
         s.stopped = true;
         s.history = [];
       }
-    await this.db.query(
+    await writer.query(
       `INSERT INTO rescue.sessions(id,tenant,ndr,contact,payload,due_at,stopped)
 SELECT id,$1,ndr,contact,decode(data,'base64'),due,stopped
 FROM unnest($2::uuid[],$3::text[],$4::text[],$5::text[],$6::timestamptz[],$7::boolean[]) AS batch(id,ndr,contact,data,due,stopped)

@@ -1,3 +1,4 @@
+import { registerReset } from "./reset.ts";
 import { authorize, protect } from "./security.ts";
 import { registerChat } from "./chat.ts";
 import { predict, responses } from "./intent.ts";
@@ -368,7 +369,10 @@ export function buildApp({
   });
   protect(app, deskOrigin);
   if (customer) protect(customer, chatOrigin);
-  if (deskSecret) authorize(app, deskSecret, !!deskOrigin, judgeHash);
+  const signOut = deskSecret
+    ? authorize(app, deskSecret, !!deskOrigin, judgeHash)
+    : undefined;
+  let switching = () => false;
   const store = new Store(db);
   const policy = (brand: string) =>
     Object.hasOwn(policies, brand) ? policies[brand] : undefined;
@@ -578,10 +582,10 @@ export function buildApp({
       return result;
     });
   }
+  let running = false;
   if (db || scheduler) {
-    let running = false;
     const tick = async () => {
-      if (running) return;
+      if (running || switching()) return;
       running = true;
       try {
         const { rows } = db
@@ -660,7 +664,7 @@ export function buildApp({
     });
   }
   if (demoKey) {
-    const tenant = store.fingerprint(demoKey);
+    let tenant = store.fingerprint(demoKey);
     const read = () => store.list(tenant);
     let summaries: ReturnType<typeof summary>[] = [];
     let refreshing = false,
@@ -668,7 +672,7 @@ export function buildApp({
       syncError = false,
       lastSync = 0;
     async function refresh() {
-      if (refreshing) return;
+      if (refreshing || switching()) return;
       refreshing = true;
       try {
         const prior = new Map((await read()).map((s) => [s.ndr, s]));
@@ -678,7 +682,7 @@ export function buildApp({
         const client = new Tms(demoKey!, send);
         for (const status of ["closed", "open"] as const) {
           for await (const page of client.pages(status)) {
-            if (shuttingDown) return;
+            if (shuttingDown || switching()) return;
             for (const e of page) {
               const old = prior.get(e.ndr_id);
               if (!old) continue;
@@ -720,6 +724,21 @@ export function buildApp({
       refresh().catch(() => {
         syncError = true;
         console.warn("Sandbox sync delayed");
+      });
+    if (signOut)
+      switching = registerReset(app, customer, store, {
+        current: () => tenant,
+        initial,
+        send,
+        active: () => running || refreshing,
+        swap(key) {
+          demoKey = key;
+          tenant = store.fingerprint(key);
+          summaries = [];
+          lastSync = Date.now();
+          syncError = false;
+          signOut();
+        },
       });
     void sync();
     const poll = setInterval(() => {
@@ -915,7 +934,7 @@ export function buildApp({
       app,
       customer,
       store,
-      store.fingerprint(demoKey),
+      () => store.fingerprint(demoKey!),
       now,
       (id, text, epoch) => turn(id, text, "demo", epoch),
       async (id, locale, epoch) =>

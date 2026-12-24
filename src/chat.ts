@@ -8,7 +8,7 @@ export function registerChat(
   desk: FastifyInstance,
   chat: FastifyInstance,
   store: Store,
-  tenant: string,
+  tenant: () => string,
   now: () => Date,
   turn: (id: string, text: string, epoch: number) => Promise<unknown>,
   changeLanguage: (
@@ -53,7 +53,7 @@ export function registerChat(
     const { id } = z.object({ id: z.uuid() }).parse(req.body);
     const s = await store.get(id);
     if (
-      s?.tenant !== tenant ||
+      s?.tenant !== tenant() ||
       s.stopped ||
       (await store.suppressed(s.contact))
     )
@@ -64,7 +64,7 @@ export function registerChat(
   desk.post("/desk/revoke", async (req, res) => {
     const { id } = z.object({ id: z.uuid() }).parse(req.body);
     const s = await store.get(id);
-    if (!s || s.tenant !== tenant) return res.code(404).send();
+    if (!s || s.tenant !== tenant()) return res.code(404).send();
     s.linkEpoch = (s.linkEpoch ?? 0) + 1;
     s.history.push({
       at: now().getTime(),
@@ -102,7 +102,7 @@ export function registerChat(
     const id = pass?.id;
     if (!id) return res.code(403).send();
     let s = await store.get(id);
-    if (!s || s.tenant !== tenant || pass.epoch !== (s.linkEpoch ?? 0))
+    if (!s || s.tenant !== tenant() || pass.epoch !== (s.linkEpoch ?? 0))
       return res.code(403).send();
     if (body.data.language && !body.data.text) {
       await changeLanguage(id, body.data.language, pass.epoch);

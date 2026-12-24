@@ -11,6 +11,8 @@
     "check": "tsc && prettier --check . && npm test",
     "format": "prettier --write .",
     "replay": "node --env-file-if-exists=.env test/replay.ts",
+    "reset": "node --env-file=.env scripts/reset.mjs",
+    "test:reset": "node --test test/reset-postgres.ts",
     "migrate": "node --env-file=.env src/migrate.ts",
     "integration": "node --env-file=.env --test test/recovery.ts",
     "model": "node scripts/model.mjs",

@@ -1,4 +1,5 @@
 // Read-only smoke checks. Never print headers, payloads, database URLs or error objects.
+import { activeDemoKey } from "../src/demo.ts";
 import { connect } from "../src/db.ts";
 import { Store } from "../src/store.ts";
 const { DESK_ORIGIN: desk, CHAT_ORIGIN: chat, DEMO_KEY: key } = process.env;
@@ -26,14 +27,15 @@ async function storage() {
   const db = connect();
   try {
     const store = new Store(db);
+    const active = await activeDemoKey(db, key);
     const { rows } = await db.query(
       "SELECT id, payload FROM rescue.sessions WHERE tenant=$1 ORDER BY updated DESC LIMIT 1",
-      [store.fingerprint(key)],
+      [store.fingerprint(active)],
     );
     return (
       rows.length === 1 &&
       store.decode(rows[0].id, rows[0].payload).tenant ===
-        store.fingerprint(key)
+        store.fingerprint(active)
     );
   } finally {
     await db.end();

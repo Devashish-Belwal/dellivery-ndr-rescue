@@ -121,4 +121,5 @@ export function authorize(
     });
     return { ok: true };
   });
+  return () => sessions.clear();
 }

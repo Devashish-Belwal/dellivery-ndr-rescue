@@ -23,6 +23,21 @@ Judges can interact with the shared sandbox. Only operators can revoke links. Se
 4. Generate a random DESK_SECRET with at least 32 bytes of entropy and store it in .env. Run npm run model to install the pinned local model, then set LOCAL_MODEL=true. Run npm run migrate followed by npm start. Visit http://127.0.0.1:3000. Keep the process running for timers. On Windows, npm run desk:copy copies DESK_SECRET from .env to the clipboard. Clear the clipboard after pasting. Sign out when finished.
 5. Select an unreachable shipment. Try “tomorrow morning” before a working day. Check the date and reply “yes” to confirm. Take over chat pauses automation and enables operator templates.
 
+## Reset the sandbox
+
+Run `npm run reset` for a **read-only preview** of the live desk. It prints the active generation, row counts and unresolved operations. The CLI reads the operator password and a separate RESET_TOKEN from your private .env. Keep these credentials out of browser code, chat, command arguments and screenshots.
+
+| Command                                   | Effect                                                                                                          |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `npm run reset -- --confirm "RESET DEMO"` | Replace the demo with 2,000 fresh sandbox events. Preserve all separate evaluator conversations.                |
+| `npm run reset -- --confirm "RESET ALL"`  | Also erase every other Rescue session, including grader and integration-test history. Never run during grading. |
+
+Both operations permanently discard the selected local conversations, historical writes, handoffs, timers and opt-outs for the retired synthetic dataset. Both invalidate desk sessions and old customer passes. Keep a backup if those records matter. After completion, sign in again and select new shipments. The external TMS has no documented rewind operation. Each reset creates a new synthetic tenant. Old carrier records, previous backups, unrelated database tables and login credentials are unaffected.
+
+Allow several minutes for pagination and rate limits. If interrupted, run the preview and compare generations before retrying. A new generation means the swap committed. Use `--local` only with an isolated localhost installation on port 3000. That flag selects a server, not a database. Do not run two instances against the same database during reset.
+
+For a new installation generate RESET_TOKEN from 32 random bytes encoded as base64url and run `npm run migrate` with the database owner. Rotate by replacing RESET_TOKEN and rerunning migration. The server only needs the database hash. See [reset safeguards](docs/operations.md#reset-safeguards) for the API contract.
+
 ## Customer link and costs
 
 Select a shipment and choose **Open customer chat**. The local chat runs separately on 127.0.0.1 port 3001. Open it from the desk because a direct visit lacks the encrypted 24-hour pass. Treat the link like a credential. No SMS, WhatsApp or outbound call is sent. In a second window, try a day and slot in separate messages, correct the slot before confirming, then take over the conversation from the desk.

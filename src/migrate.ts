@@ -1,3 +1,4 @@
+import { provisionReset } from "./demo.ts";
 import { connect } from "./db.ts";
 const db = connect();
 try {
@@ -13,6 +14,7 @@ CREATE INDEX IF NOT EXISTS rescue_pending ON rescue.sessions(updated) WHERE pend
 CREATE INDEX IF NOT EXISTS rescue_stopped ON rescue.sessions(contact) WHERE stopped;
 CREATE INDEX IF NOT EXISTS rescue_queue ON rescue.sessions(tenant,updated DESC);
 COMMIT;`);
+  await provisionReset(db, process.env.DEMO_KEY, process.env.RESET_TOKEN);
   console.log("rescue schema ready");
 } finally {
   await db.end();

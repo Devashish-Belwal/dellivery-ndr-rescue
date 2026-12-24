@@ -1,3 +1,4 @@
+import { activeDemoKey } from "./demo.ts";
 import { loadReasoner } from "./semantic.ts";
 import Fastify from "fastify";
 import { buildApp, policySchema } from "./app.ts";
@@ -36,7 +37,9 @@ const app = buildApp({
   enabled: process.env.EVAL_ENABLED === "true",
   db,
   customer,
-  demoKey: process.env.DEMO_KEY,
+  demoKey: process.env.DEMO_KEY
+    ? await activeDemoKey(db, process.env.DEMO_KEY)
+    : undefined,
 });
 await app.listen({ port: Number(process.env.PORT ?? 3000), host: "127.0.0.1" });
 if (process.env.DEMO_KEY)
