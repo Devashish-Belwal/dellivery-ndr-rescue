@@ -271,6 +271,9 @@ $("login").onsubmit = async (event) => {
     submit.disabled = false;
   }
 };
+$("openDesk").hidden = !deskOrigin;
+$("openDesk").onclick = () =>
+  window.open("/desk/open-desk", "_blank", "noopener,noreferrer");
 $("logout").onclick = async () => {
   $("logout").disabled = $("refresh").disabled = true;
   try {

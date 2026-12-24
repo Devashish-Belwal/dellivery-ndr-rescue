@@ -172,6 +172,7 @@ a {
 a:hover {
   text-decoration: underline;
 }
+#openDesk,
 #logout {
   background: transparent;
   border-color: #54766e;

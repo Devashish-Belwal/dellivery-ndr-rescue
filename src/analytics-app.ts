@@ -39,7 +39,11 @@ export function buildAnalytics(opts: {
     !!opts.origin,
     opts.judgeHash,
     opts.redeem && opts.active
-      ? { redeem: opts.redeem, active: opts.active }
+      ? {
+          redeem: opts.redeem,
+          active: opts.active,
+          deskOrigin: opts.deskOrigin,
+        }
       : undefined,
   );
   const metrics = createAnalytics(opts.store);

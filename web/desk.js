@@ -541,7 +541,30 @@ window.addEventListener("focus", pollSession);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollSession();
 });
-refresh();
+async function startDesk() {
+  if (location.hash.startsWith("#analytics=")) {
+    const code = location.hash.slice(11);
+    history.replaceState(null, "", "/");
+    $("gate").hidden = true;
+    try {
+      const response = await fetch("/desk/session/desk", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!response.ok) throw Error();
+    } catch {
+      $("loginError").textContent =
+        "The analytics link expired or is unavailable. Open Delivery desk again or sign in here.";
+      return;
+    } finally {
+      $("gate").hidden = false;
+    }
+  }
+  await refresh();
+}
+void startDesk();
 setInterval(() => {
   if (
     !document.hidden &&

@@ -62,12 +62,12 @@ export function protect(
 }
 export type Role = "judge" | "operator";
 export type Grant = { role: Role; until: number; parent?: string };
-function internal(req: FastifyRequest) {
+function internal(req: FastifyRequest, port = 3000) {
   return (
     req.raw.socket.remoteAddress === "127.0.0.1" &&
     req.headers["x-forwarded-for"] === undefined &&
     !req.headers.origin &&
-    req.headers.host === "127.0.0.1:3000"
+    req.headers.host === "127.0.0.1:" + port
   );
 }
 declare module "fastify" {
@@ -82,6 +82,7 @@ const judgeRoutes = new Set([
   "/desk/link",
   "/desk/analytics",
   "/desk/open-analytics",
+  "/desk/open-desk",
   "/desk/session",
 ]);
 export function authorize(
@@ -92,6 +93,7 @@ export function authorize(
   handoff?:
     | { analyticsOrigin: string }
     | {
+        deskOrigin?: string;
         redeem: (code: string) => Promise<Grant | undefined>;
         active: (parent: string) => Promise<boolean>;
       },
@@ -114,6 +116,9 @@ export function authorize(
     const path = req.routeOptions.url ?? "";
     if (
       path === "/desk/login" ||
+      (path === "/desk/session/desk" &&
+        handoff &&
+        "analyticsOrigin" in handoff) ||
       (path === "/desk/session/analytics" && handoff && "redeem" in handoff) ||
       !(path === "/desk" || path.startsWith("/desk/"))
     )
@@ -143,15 +148,12 @@ export function authorize(
       return res.code(403).send({ error: "Operator required" });
     req.deskRole = session.role;
   });
-  if (handoff && "analyticsOrigin" in handoff) {
-    const target = new URL(handoff.analyticsOrigin);
-    if (
-      target.protocol !== "https:" ||
-      target.origin !== handoff.analyticsOrigin
-    )
-      throw Error("Invalid analytics origin");
+  function registerTickets(origin: string, destination: "analytics" | "desk") {
+    const target = new URL(origin);
+    if (target.protocol !== "https:" || target.origin !== origin)
+      throw Error("Invalid dashboard origin");
     const tickets = new Map<string, { session: string; expires: number }>();
-    app.get("/desk/open-analytics", async (req, res) => {
+    app.get("/desk/open-" + destination, async (req, res) => {
       if (req.headers["sec-fetch-site"] !== "same-origin")
         return res.code(403).send();
       const session = req.cookies.desk!;
@@ -160,11 +162,17 @@ export function authorize(
           tickets.delete(token);
       const code = randomBytes(32).toString("base64url");
       tickets.set(code, { session, expires: Date.now() + 30000 });
-      return res.redirect(target.origin + "/#desk=" + code, 303);
+      return res.redirect(
+        target.origin +
+          (destination === "analytics" ? "/#desk=" : "/#analytics=") +
+          code,
+        303,
+      );
     });
-    app.post("/internal/redeem-analytics", async (req, res) => {
+    app.post("/internal/redeem-" + destination, async (req, res) => {
       // Only accept direct calls from the colocated analytics process. Caddy always adds forwarded headers.
-      if (!internal(req)) return res.code(404).send();
+      if (!internal(req, destination === "analytics" ? 3000 : 3002))
+        return res.code(404).send();
       const code = (req.body as { code?: unknown })?.code;
       const entry = typeof code === "string" ? tickets.get(code) : undefined;
       if (typeof code === "string") tickets.delete(code);
@@ -176,7 +184,44 @@ export function authorize(
         grant.until <= Date.now()
       )
         return res.code(401).send();
+      if (destination === "desk") return grant;
       return { ...grant, parent: digest(entry.session).toString("hex") };
+    });
+  }
+  if (handoff && "analyticsOrigin" in handoff) {
+    registerTickets(handoff.analyticsOrigin, "analytics");
+    app.post("/desk/session/desk", async (req, res) => {
+      const code = (req.body as { code?: unknown })?.code;
+      if (typeof code !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(code))
+        return res.code(401).send();
+      const response = await fetch(
+        "http://127.0.0.1:3002/internal/redeem-desk",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code }),
+          redirect: "error",
+          signal: AbortSignal.timeout(3000),
+        },
+      );
+      if (!response.ok) return res.code(401).send();
+      const grant = (await response.json()) as Grant;
+      if (
+        (grant.role !== "operator" && grant.role !== "judge") ||
+        (grant.role === "judge" && !judge) ||
+        !Number.isFinite(grant.until) ||
+        grant.until <= Date.now()
+      )
+        return res.code(401).send();
+      // Keep the original desk session alive when returning from linked analytics.
+      const id = req.cookies.desk;
+      const current = id && sessions.get(id);
+      if (grant.parent && (!id || digest(id).toString("hex") !== grant.parent))
+        return res.code(401).send();
+      if (current && current.until > Date.now() && current.role === grant.role)
+        return { ok: true };
+      if (grant.parent) return res.code(401).send();
+      return signIn(req, res, grant);
     });
     app.post("/internal/analytics-active", async (req, res) => {
       if (!internal(req)) return res.code(404).send();
@@ -201,6 +246,7 @@ export function authorize(
     return signIn(req, res, { role, until: Date.now() + 8 * 3600000 });
   });
   if (handoff && "redeem" in handoff) {
+    if (handoff.deskOrigin) registerTickets(handoff.deskOrigin, "desk");
     app.post("/desk/session/analytics", async (req, res) => {
       const code = (req.body as { code?: unknown })?.code;
       if (typeof code !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(code))

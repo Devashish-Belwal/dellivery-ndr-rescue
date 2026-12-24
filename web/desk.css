@@ -448,7 +448,8 @@ dialog p {
 }
 body.locked > header,
 body.locked > main,
-body:not(.locked) > #gate {
+body:not(.locked) > #gate,
+#gate[hidden] {
   display: none;
 }
 #gate {
