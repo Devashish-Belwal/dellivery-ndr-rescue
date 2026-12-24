@@ -180,7 +180,9 @@ function render(d) {
   $("calculator").onsubmit = (event) => event.preventDefault();
   calculate();
 }
+let generation = 0;
 function lock(message = "") {
+  generation++;
   $("dashboard").hidden = true;
   $("report").replaceChildren();
   $("asOf").textContent = "";
@@ -194,7 +196,34 @@ const request = (path, options) =>
     ...options,
   });
 const submit = $("login").querySelector("button");
+let checking = false;
+async function checkSession() {
+  if (checking || $("dashboard").hidden) return;
+  checking = true;
+  const current = generation;
+  try {
+    const r = await request("session", { signal: AbortSignal.timeout(5000) });
+    if (current === generation && !r.ok)
+      lock(
+        r.status === 401
+          ? "Signed out. Sign in again."
+          : "Could not verify session. Reload to retry.",
+      );
+  } catch {
+    if (current === generation)
+      lock("Could not verify session. Reload to retry.");
+  } finally {
+    checking = false;
+  }
+}
+setInterval(checkSession, 3000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void checkSession();
+});
+window.addEventListener("focus", checkSession);
+window.addEventListener("pagehide", () => lock());
 async function refresh() {
+  const current = generation;
   $("refresh").disabled = submit.disabled = $("logout").disabled = true;
   $("error").textContent = $("loginError").textContent = "";
   $("refresh").lastChild.textContent = "Refreshing…";
@@ -203,7 +232,9 @@ async function refresh() {
     if ([401, 403].includes(response.status))
       return lock($("gate").hidden ? "Session expired. Sign in again." : "");
     if (!response.ok) throw Error();
-    render(await response.json());
+    const data = await response.json();
+    if (current !== generation) return;
+    render(data);
     $("gate").hidden = true;
     $("dashboard").hidden = false;
   } catch {

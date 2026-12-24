@@ -36,6 +36,17 @@ for (const role of ["operator", "judge"]) {
         judgeHash,
         store: new Store(),
         origin: analyticsOrigin,
+        deskOrigin: "https://desk.example",
+        async active(parent) {
+          const result = await desk.inject({
+            method: "POST",
+            url: "/internal/analytics-active",
+            remoteAddress: "127.0.0.1",
+            headers: { host: "127.0.0.1:3000" },
+            payload: { parent },
+          });
+          return result.statusCode === 204;
+        },
         resolveTenant: async () => "demo",
         redeem: async (code) => {
           const r = await exchange(code);
@@ -95,6 +106,51 @@ for (const role of ["operator", "judge"]) {
       const revoked = await issue();
       await desk.inject({ method: "POST", url: "/desk/logout", cookies });
       assert.equal((await redeem(revoked)).statusCode, 401);
+      const stale = { desk: signed.cookies[0].value };
+      for (const path of ["/desk/session", "/desk/analytics"]) {
+        assert.equal(
+          (await analytics.inject({ url: path, cookies: stale })).statusCode,
+          401,
+        );
+      }
+      const direct = await analytics.inject({
+        method: "POST",
+        url: "/desk/login",
+        payload: { password: judge },
+      });
+      const directCookies = { desk: direct.cookies[0].value };
+      const logout = (origin: string) =>
+        analytics.inject({
+          method: "POST",
+          url: "/desk/logout",
+          headers: { origin },
+          cookies: directCookies,
+        });
+      assert.equal((await logout("https://untrusted.example")).statusCode, 403);
+      assert.equal(
+        (
+          await analytics.inject({
+            url: "/desk/session",
+            cookies: directCookies,
+          })
+        ).statusCode,
+        204,
+      );
+      const response = await logout("https://desk.example");
+      assert.equal(response.statusCode, 200);
+      assert.equal(
+        response.headers["access-control-allow-origin"],
+        "https://desk.example",
+      );
+      assert.equal(
+        (
+          await analytics.inject({
+            url: "/desk/analytics",
+            cookies: directCookies,
+          })
+        ).statusCode,
+        401,
+      );
     },
   );
 }

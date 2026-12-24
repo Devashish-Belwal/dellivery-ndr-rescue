@@ -1,12 +1,18 @@
 const $ = (id) => document.getElementById(id);
 let judge = false;
 let chatOrigin = "";
+let analyticsOrigin;
 let resetControl;
 if (sessionStorage.getItem("resetComplete") === "yes") {
   sessionStorage.removeItem("resetComplete");
   $("resetMessage").textContent =
     "Reset complete. 2,000 fresh shipments are ready. Sign in again.";
   $("resetMessage").hidden = false;
+}
+if (sessionStorage.getItem("logoutWarning")) {
+  sessionStorage.removeItem("logoutWarning");
+  $("loginError").textContent =
+    "Desk signed out. Check any separate analytics login and sign out there.";
 }
 async function setResetAccess(role) {
   if (role !== "operator") {
@@ -49,8 +55,30 @@ $("login").onsubmit = async (e) => {
 $("analytics").onclick = () =>
   window.open("/desk/open-analytics", "_blank", "noopener,noreferrer");
 $("logout").onclick = async () => {
-  await fetch("/desk/logout", { method: "POST" });
-  location.reload();
+  $("logout").disabled = true;
+  try {
+    const signOut = async (url) => {
+      const r = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok && r.status !== 401) throw Error();
+    };
+    const [desk, analytics] = await Promise.allSettled([
+      signOut("/desk/logout"),
+      analyticsOrigin
+        ? signOut(analyticsOrigin + "/desk/logout")
+        : Promise.resolve(),
+    ]);
+    if (desk.status === "rejected") throw Error();
+    if (analytics.status === "rejected")
+      sessionStorage.setItem("logoutWarning", "yes");
+    location.reload();
+  } catch {
+    $("notice").textContent = "Could not confirm desk sign-out. Please retry.";
+    $("logout").disabled = false;
+  }
 };
 const reasons = {
   ADDRESS_ISSUE: "Address issue",
@@ -407,6 +435,7 @@ async function refresh(redraw = false) {
     revision = r.headers.get("etag") || "";
     data = result.items;
     chatOrigin = result.chatOrigin;
+    analyticsOrigin = result.analyticsOrigin;
     $("analytics").hidden = !result.analyticsEnabled;
     judge = result.role === "judge";
     document.body.classList.remove("locked");

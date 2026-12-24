@@ -15,6 +15,19 @@ const app = buildAnalytics({
   store: new Store(db, "analytics"),
   deskSecret: process.env.DESK_SECRET ?? "",
   judgeHash: process.env.JUDGE_HASH,
+  deskOrigin: process.env.DESK_ORIGIN,
+  async active(parent) {
+    const r = await fetch("http://127.0.0.1:3000/internal/analytics-active", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ parent }),
+      redirect: "error",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (r.status === 401) return false;
+    if (r.status !== 204) throw Error("Desk unavailable");
+    return true;
+  },
   async redeem(code) {
     const response = await fetch(
       "http://127.0.0.1:3000/internal/redeem-analytics",
@@ -30,7 +43,9 @@ const app = buildAnalytics({
     const grant = (await response.json()) as import("./security.ts").Grant;
     if (
       (grant.role === "operator" || grant.role === "judge") &&
-      Number.isFinite(grant.until)
+      Number.isFinite(grant.until) &&
+      typeof grant.parent === "string" &&
+      /^[a-f0-9]{64}$/.test(grant.parent)
     )
       return grant;
   },

@@ -173,7 +173,15 @@ async function verify(browser, origin, role, password, viewport) {
         /2,000|NaN|Infinity/,
       );
     }
+    const other = await context.newPage();
+    await other.goto(origin);
+    await other.locator("#dashboard").waitFor({ state: "visible" });
     await page.locator("#logout").click();
+    await other
+      .locator("#password")
+      .waitFor({ state: "visible", timeout: 8000 });
+    assert.equal(await other.locator("#report").textContent(), "");
+    await other.close();
     await visible("#password");
     assert.equal(await page.locator("#dashboard").isVisible(), false);
     assert.equal((await context.request.get(report)).status(), 401);

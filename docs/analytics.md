@@ -1,6 +1,6 @@
 # Rescue analytics
 
-Sign in to [Rescue analytics](https://rescue-analytics.dabelwal.online) with the operator or judge password. Both roles get the same read-only report. The **Analytics** button on the delivery desk opens a new tab. A single-use code expires in 30 seconds and is removed from the URL before redemption. The analytics session expires no later than the original desk session’s scheduled expiry. Sign out of both sites when finished. Signing out here leaves the desk and customer chat alone.
+Sign in to [Rescue analytics](https://rescue-analytics.dabelwal.online) with the operator or judge password. Both roles get the same read-only report. The **Analytics** button on the delivery desk opens a new tab. A single-use code expires in 30 seconds and is removed from the URL before redemption. The analytics session expires no later than the original desk session’s scheduled expiry. Signing out of the desk revokes linked sessions immediately and also requests sign-out for direct analytics logins in that browser. Open reports check their session every three seconds and when the tab regains focus. Signing out here leaves the desk and customer chat alone.
 
 ## How to read the report
 
@@ -41,6 +41,6 @@ The test starts a temporary loopback analytics server with random passwords and 
 
 Create a dedicated PostgreSQL login named `rescue_analytics` without role memberships. Apply [analytics.sql](../src/analytics.sql) as the database owner after the demo migration. The login can read the active tenant and its encrypted session projections through two views. The server decrypts records in memory and retains only summary fields for refreshes. Keep its environment file private. Supply the dedicated `DATABASE_URL` with channel binding required, the existing `DATA_KEY`, `DESK_SECRET` and `JUDGE_HASH`, and `ANALYTICS_ORIGIN=https://rescue-analytics.dabelwal.online`. Leave reset and carrier credentials out.
 
-Set `ANALYTICS_ORIGIN` on the desk too to enable the button. The analytics process exchanges codes directly with the desk at `127.0.0.1:3000`. Keep both services on loopback behind Caddy.
+Set `DESK_ORIGIN=https://rescue.dabelwal.online` on the analytics service to permit the desk’s sign-out request. Set `ANALYTICS_ORIGIN` on the desk too to enable the button. The analytics process exchanges codes directly with the desk at `127.0.0.1:3000`. Keep both services on loopback behind Caddy.
 
 Run `npm run analytics` with those variables or an ignored `.env.analytics` file. Reverse proxy the analytics hostname to `127.0.0.1:3002` using Caddy. Production uses the `rescue-analytics` systemd service with a 256 MiB limit. Its working directory follows the same release symlink as the desk and its lifecycle follows future desk restarts. Check `/health` for liveness, then sign in and refresh the report to verify database access.

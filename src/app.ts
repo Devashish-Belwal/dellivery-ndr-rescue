@@ -369,7 +369,7 @@ export function buildApp({
     bodyLimit: 8192,
     trustProxy: deskOrigin ? "127.0.0.1" : false,
   });
-  protect(app, deskOrigin);
+  protect(app, deskOrigin, { analyticsOrigin });
   if (customer) protect(customer, chatOrigin);
   const signOut = deskSecret
     ? authorize(
@@ -867,6 +867,7 @@ export function buildApp({
       return {
         role,
         analyticsEnabled: Boolean(analyticsOrigin && deskSecret),
+        analyticsOrigin,
         chatOrigin: chatOrigin ?? "http://127.0.0.1:3001",
         ...state,
         items: view === "queue" ? summaries : (await read()).map(details),

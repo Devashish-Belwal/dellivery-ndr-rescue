@@ -24,17 +24,23 @@ export function buildAnalytics(opts: {
   deskSecret: string;
   judgeHash?: string;
   origin?: string;
+  deskOrigin?: string;
+  active?: (parent: string) => Promise<boolean>;
   redeem?: (code: string) => Promise<Grant | undefined>;
   resolveTenant: () => Promise<string>;
 }) {
   const app = Fastify({ trustProxy: "127.0.0.1", bodyLimit: 4096 });
-  protect(app, opts.origin);
+  protect(app, opts.origin, { deskOrigin: opts.deskOrigin });
+  if (opts.redeem && !opts.active)
+    throw Error("Missing desk session validator");
   authorize(
     app,
     opts.deskSecret,
     !!opts.origin,
     opts.judgeHash,
-    opts.redeem ? { redeem: opts.redeem } : undefined,
+    opts.redeem && opts.active
+      ? { redeem: opts.redeem, active: opts.active }
+      : undefined,
   );
   const metrics = createAnalytics(opts.store);
   for (const [ext, type] of [
@@ -49,6 +55,7 @@ export function buildAnalytics(opts: {
       res.type(type + "; charset=utf-8").send(content),
     );
   }
+  app.get("/desk/session", async (_, res) => res.code(204).send());
   app.get("/health", async () => ({ ok: true }));
   app.get("/desk/analytics", async (req, res) => {
     if (Object.keys(req.query as object).length)
