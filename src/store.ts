@@ -11,7 +11,10 @@ export class Store {
   db?: Pool;
   key: Buffer;
   memory = new Map<string, Session>();
-  constructor(db?: Pool) {
+  readonly #listSource: string;
+  constructor(db?: Pool, scope?: "analytics") {
+    this.#listSource =
+      scope === "analytics" ? "rescue_analytics.sessions" : "rescue.sessions";
     this.db = db;
     this.key = db
       ? Buffer.from(process.env.DATA_KEY ?? "", "hex")
@@ -152,7 +155,7 @@ ON CONFLICT(tenant,ndr) DO NOTHING`,
     const { rows } = await this.db.query(
       `SELECT s.id,
               CASE WHEN prior.version IS DISTINCT FROM s.version THEN s.payload END AS payload
-         FROM rescue.sessions AS s
+         FROM ${this.#listSource} AS s
          LEFT JOIN unnest($2::uuid[], $3::integer[]) AS prior(id,version) ON prior.id=s.id
         WHERE s.tenant=$1
         ORDER BY s.version DESC,s.updated DESC,s.id`,
@@ -167,7 +170,7 @@ ON CONFLICT(tenant,ndr) DO NOTHING`,
       return [...this.memory.values()].filter((s) => s.tenant === tenant);
     return (
       await this.db.query(
-        "SELECT id,payload FROM rescue.sessions WHERE tenant=$1 ORDER BY version DESC,updated DESC,id",
+        `SELECT id,payload FROM ${this.#listSource} WHERE tenant=$1 ORDER BY version DESC,updated DESC,id`,
         [tenant],
       )
     ).rows.map((r) => this.decode(r.id, r.payload));

@@ -4,6 +4,8 @@ Rescue helps a delivery team handle failed deliveries in English, Hindi, Hinglis
 
 [Two-page discovery brief](docs/discovery.pdf) · [Rubric and evidence](docs/submission.md) · [Architecture](ARCHITECTURE.md) · [20-minute demo](docs/walkthrough.md)
 
+[Rescue analytics](https://rescue-analytics.dabelwal.online/) accepts the same judge or operator password in a separate session. See the [metric definitions and financial assumptions](docs/analytics.md). The read-only report covers the shared demo. Carrier delivery confirmations and realized savings remain unverified.
+
 ## Demo
 
 1. Open the [live delivery desk](https://rescue.dabelwal.online/) in a private window. Enter the judge password supplied privately with the submission. No username is required. Look for **Judge** in the header.

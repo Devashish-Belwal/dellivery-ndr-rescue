@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rescue · NDR analytics</title>
+    <link rel="stylesheet" href="/analytics.css" />
+    <script defer src="/analytics.js"></script>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" class="symbols">
+      <symbol id="mark" viewBox="0 0 32 32">
+        <rect width="32" height="32" rx="8" fill="#c2f38e" />
+        <path
+          d="M8 23v-6m8 6V12m8 11V7"
+          stroke="#12372f"
+          stroke-width="4"
+          stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
+    <section id="gate">
+      <div class="welcome">
+        <div class="cover">
+          <div class="brand">
+            <svg aria-hidden="true"><use href="#mark" /></svg>Rescue
+          </div>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 320 180"
+            fill="none"
+            stroke="#49816f"
+            stroke-width="1.5"
+          >
+            <path
+              d="m-20 80 100-55 260 122M-10 155 245 22 350 78M-20 24l290 156M40 188 360 18M125 186l210-111M-10 99l159 86M95 0l230 113"
+            />
+            <path
+              d="m30 132 72-38 46 24 103-55"
+              stroke="#c2f38e"
+              stroke-width="4"
+              stroke-linejoin="round"
+              stroke-dasharray="7 4"
+            />
+            <circle cx="30" cy="132" r="7" fill="#c2f38e" />
+            <path
+              d="M251 63q-21-20-21-33a21 21 0 1 1 42 0q0 13-21 33Z"
+              fill="#c2f38e"
+            />
+            <circle cx="251" cy="30" r="8" fill="#12372f" />
+          </svg>
+          <small>Dellivery operations</small>
+        </div>
+        <form id="login" method="post" action="/desk/login">
+          <h1>Rescue analytics</h1>
+          <p>
+            Sign in with your operator or judge password to view aggregate demo
+            data.
+          </p>
+          <label for="password">Desk password</label
+          ><input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            required
+          />
+          <button class="primary">Sign in</button>
+          <div role="alert" id="loginError"></div>
+        </form>
+      </div>
+    </section>
+    <div id="dashboard" hidden>
+      <header>
+        <div class="wrap row">
+          <div class="brand">
+            <svg aria-hidden="true"><use href="#mark" /></svg>Rescue
+            <span>Analytics</span>
+          </div>
+          <nav>
+            <a href="#overview">Overview</a><a href="#operations">Operations</a
+            ><a href="#evaluation">AI evaluation</a
+            ><a href="#finance">Financial impact</a>
+          </nav>
+          <button id="logout">Sign out</button>
+        </div>
+      </header>
+      <main class="wrap">
+        <div class="row" id="overview">
+          <div>
+            <small>Dellivery operations · Demo</small>
+            <h1>Recovery overview</h1>
+          </div>
+          <div class="row">
+            <span id="asOf"></span
+            ><button id="refresh">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7" /></svg
+              >Refresh
+            </button>
+          </div>
+        </div>
+        <div id="error" role="alert"></div>
+        <div id="report"></div>
+      </main>
+    </div>
+    <template id="snapshot">
+      <div class="stats" id="metrics"></div>
+      <p class="note">
+        Recovery is measured by recorded interventions. The demo has no delivery
+        receipts, so verified delivery rates are unavailable.
+      </p>
+      <div class="grid">
+        <section>
+          <h2>Recovery by failure reason</h2>
+          <p>
+            Bars show share of all non-delivery reports (NDRs). Intervention
+            rates use NDRs within each reason.
+          </p>
+          <div id="reasons"></div>
+        </section>
+        <section>
+          <h2>Recorded outcomes</h2>
+          <p>The first three actions count as interventions.</p>
+          <div id="outcomes"></div>
+        </section>
+      </div>
+      <h2 class="title" id="operations">Operations</h2>
+      <div class="grid">
+        <section>
+          <h2>Conversation activity</h2>
+          <p>Each measure uses all NDRs. Messages include simulations.</p>
+          <div id="activity"></div>
+          <p id="duration"></p>
+        </section>
+        <section>
+          <h2>Current workload</h2>
+          <p>One current status per NDR.</p>
+          <div id="status"></div>
+        </section>
+        <section class="full">
+          <h2>Recovery by conversation language</h2>
+          <p>
+            Bars show share of all NDRs. Intervention rates use NDRs in each
+            current language.
+          </p>
+          <div id="languages"></div>
+        </section>
+      </div>
+      <h2 class="title" id="evaluation">AI evaluation</h2>
+      <div class="grid">
+        <section>
+          <h2>Supplied sample replay</h2>
+          <p id="sample"></p>
+          <div id="replay"></div>
+        </section>
+        <section>
+          <h2>Internal conversation tests</h2>
+          <p>First runs on unseen cases and a repeat after fixes.</p>
+          <div id="tests"></div>
+          <p id="revision"></p>
+        </section>
+      </div>
+      <p class="note">
+        Offline checks use a simulated transport system. Pass rates measure test
+        expectations only. Replayed cases cannot establish accuracy on new
+        conversations.
+      </p>
+      <h2 class="title" id="finance">Financial impact</h2>
+      <section class="scenario">
+        <div>
+          <h2>Return cost scenario</h2>
+          <p>
+            Enter a hypothetical count of verified deliveries that would
+            otherwise have been returned. Include spend across all attempts,
+            even failed outreach. Inputs stay in this tab.
+          </p>
+          <form id="calculator">
+            <label
+              >Deliveries<input
+                id="delivered"
+                type="number"
+                min="0"
+                max="10000000"
+                required
+                placeholder="Count"
+            /></label>
+            <label
+              >Total spend (₹)<input
+                id="spend"
+                type="number"
+                min="0"
+                max="1000000000"
+                step=".01"
+                required
+                placeholder="All costs"
+            /></label>
+            <label
+              >₹ per return<input
+                id="return-cost"
+                type="number"
+                min="150"
+                max="200"
+                step=".01"
+                value="175"
+                required
+            /></label>
+          </form>
+          <p>
+            Client estimate of ₹150–₹200 per return. Review spend above ₹10 per
+            verified rescue.
+          </p>
+        </div>
+        <div class="estimate" aria-live="polite">
+          <small>Illustrative net impact</small><strong id="net">—</strong>
+          <p id="gross"></p>
+          <p id="unit"></p>
+          <p id="hint"></p>
+        </div>
+      </section>
+      <p class="note">
+        Estimated net impact equals avoided return costs less total spend.
+        Actual savings remain unknown.
+      </p>
+    </template>
+  </body>
+</html>

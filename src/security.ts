@@ -50,6 +50,7 @@ const judgeRoutes = new Set([
   "/desk/logout",
   "/desk/action",
   "/desk/link",
+  "/desk/analytics",
 ]);
 export function authorize(
   app: FastifyInstance,

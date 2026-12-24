@@ -1,0 +1,26 @@
+import { buildAnalytics } from "./analytics-app.ts";
+import { Store } from "./store.ts";
+import { connect } from "./db.ts";
+
+const db = connect();
+const origin = process.env.ANALYTICS_ORIGIN;
+if (
+  !origin ||
+  new URL(origin).origin !== origin ||
+  !origin.startsWith("https://")
+)
+  throw Error("Set ANALYTICS_ORIGIN to the HTTPS origin");
+const app = buildAnalytics({
+  origin,
+  store: new Store(db, "analytics"),
+  deskSecret: process.env.DESK_SECRET ?? "",
+  judgeHash: process.env.JUDGE_HASH,
+  async resolveTenant() {
+    const { rows } = await db.query("SELECT tenant FROM rescue_analytics.demo");
+    return rows[0]?.tenant;
+  },
+});
+app.addHook("onClose", async () => db.end());
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.once(signal, () => void app.close());
+await app.listen({ host: "127.0.0.1", port: 3002 });

@@ -7,6 +7,8 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
+    "test:analytics": "node test/analytics-ui.mjs",
+    "analytics": "node --env-file-if-exists=.env.analytics src/analytics-main.ts",
     "test": "node --test test/*.test.ts test/verifier.test.mjs",
     "check": "tsc && prettier --check . && npm test",
     "format": "prettier --write .",
