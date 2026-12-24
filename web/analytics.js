@@ -257,4 +257,25 @@ $("refresh").onclick = refresh;
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) refresh();
 });
-refresh();
+async function start() {
+  if (!location.hash.startsWith("#desk=")) return refresh();
+  const code = location.hash.slice(6);
+  history.replaceState(null, "", "/");
+  $("gate").hidden = true;
+  try {
+    const response = await fetch("/desk/session/analytics", {
+      signal: AbortSignal.timeout(8000),
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    if (!response.ok) throw Error();
+    await refresh();
+    if ($("dashboard").hidden) lock("Could not load analytics. Please reload.");
+  } catch {
+    lock(
+      "The desk link expired or is unavailable. Open Analytics from the desk again or sign in here.",
+    );
+  }
+}
+void start();

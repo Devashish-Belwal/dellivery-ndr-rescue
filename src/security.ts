@@ -1,4 +1,4 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import cookie from "@fastify/cookie";
 import limit from "@fastify/rate-limit";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
@@ -39,7 +39,8 @@ export function protect(app: FastifyInstance, origin?: string) {
       return res.code(403).send();
   });
 }
-type Role = "judge" | "operator";
+export type Role = "judge" | "operator";
+export type Grant = { role: Role; until: number };
 declare module "fastify" {
   interface FastifyRequest {
     deskRole?: Role;
@@ -51,12 +52,16 @@ const judgeRoutes = new Set([
   "/desk/action",
   "/desk/link",
   "/desk/analytics",
+  "/desk/open-analytics",
 ]);
 export function authorize(
   app: FastifyInstance,
   secret: string,
   secure: boolean,
   judgeHash?: string,
+  handoff?:
+    | { analyticsOrigin: string }
+    | { redeem: (code: string) => Promise<Grant | undefined> },
 ) {
   if (secret.length < 32)
     throw Error(
@@ -76,6 +81,7 @@ export function authorize(
     const path = req.routeOptions.url ?? "";
     if (
       path === "/desk/login" ||
+      (path === "/desk/session/analytics" && handoff && "redeem" in handoff) ||
       !(path === "/desk" || path.startsWith("/desk/"))
     )
       return;
@@ -87,31 +93,90 @@ export function authorize(
       return res.code(403).send({ error: "Operator required" });
     req.deskRole = session.role;
   });
+  if (handoff && "analyticsOrigin" in handoff) {
+    const target = new URL(handoff.analyticsOrigin);
+    if (
+      target.protocol !== "https:" ||
+      target.origin !== handoff.analyticsOrigin
+    )
+      throw Error("Invalid analytics origin");
+    const tickets = new Map<string, { session: string; expires: number }>();
+    app.get("/desk/open-analytics", async (req, res) => {
+      if (req.headers["sec-fetch-site"] !== "same-origin")
+        return res.code(403).send();
+      const session = req.cookies.desk!;
+      for (const [token, entry] of tickets)
+        if (entry.expires <= Date.now() || entry.session === session)
+          tickets.delete(token);
+      const code = randomBytes(32).toString("base64url");
+      tickets.set(code, { session, expires: Date.now() + 30000 });
+      return res.redirect(target.origin + "/#desk=" + code, 303);
+    });
+    app.post("/internal/redeem-analytics", async (req, res) => {
+      // Only accept direct calls from the colocated analytics process. Caddy always adds forwarded headers.
+      if (
+        req.raw.socket.remoteAddress !== "127.0.0.1" ||
+        req.headers["x-forwarded-for"] !== undefined ||
+        req.headers.origin ||
+        req.headers.host !== "127.0.0.1:3000"
+      )
+        return res.code(404).send();
+      const code = (req.body as { code?: unknown })?.code;
+      const entry = typeof code === "string" ? tickets.get(code) : undefined;
+      if (typeof code === "string") tickets.delete(code);
+      const grant = entry && sessions.get(entry.session);
+      if (
+        !entry ||
+        entry.expires <= Date.now() ||
+        !grant ||
+        grant.until <= Date.now()
+      )
+        return res.code(401).send();
+      return grant;
+    });
+  }
   app.post("/desk/login", async (req, res) => {
     const value = (req.body as { password?: unknown })?.password;
     const hash = typeof value === "string" ? digest(value) : undefined;
-    const role =
+    const role: Role | undefined =
       hash && timingSafeEqual(hash, expected)
         ? "operator"
         : hash && judge && timingSafeEqual(hash, judge)
           ? "judge"
           : undefined;
     if (!role) return res.code(401).send({ error: "Sign in failed" });
+    return signIn(req, res, { role, until: Date.now() + 8 * 3600000 });
+  });
+  if (handoff && "redeem" in handoff) {
+    app.post("/desk/session/analytics", async (req, res) => {
+      const code = (req.body as { code?: unknown })?.code;
+      if (typeof code !== "string" || !/^[a-zA-Z0-9_-]{43}$/.test(code))
+        return res.code(401).send();
+      const grant = await handoff.redeem(code);
+      if (!grant || grant.until <= Date.now()) return res.code(401).send();
+      return signIn(req, res, grant);
+    });
+  }
+  function signIn(
+    req: FastifyRequest,
+    res: FastifyReply,
+    { role, until }: Grant,
+  ) {
     for (const [id, { until }] of sessions)
       if (until <= Date.now()) sessions.delete(id);
     if (req.cookies.desk) sessions.delete(req.cookies.desk);
     if (sessions.size >= 100) return res.code(429).send();
     const id = randomBytes(32).toString("base64url");
-    sessions.set(id, { role, until: Date.now() + 8 * 3600000 });
+    sessions.set(id, { role, until });
     res.setCookie("desk", id, {
       path: "/desk",
       sameSite: "strict",
       httpOnly: true,
       secure,
-      maxAge: 28800,
+      maxAge: Math.max(1, Math.ceil((until - Date.now()) / 1000)),
     });
     return { ok: true };
-  });
+  }
   app.post("/desk/logout", async (req, res) => {
     sessions.delete(req.cookies.desk!);
     res.clearCookie("desk", {

@@ -394,6 +394,9 @@ footer {
     margin-right: 0;
   }
 }
+#analytics[hidden] {
+  display: none;
+}
 .controls {
   display: flex;
   gap: 8px;

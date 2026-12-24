@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { readFileSync } from "node:fs";
 import type { Store } from "./store.ts";
-import { protect, authorize } from "./security.ts";
+import { protect, authorize, type Grant } from "./security.ts";
 import { createAnalytics } from "./analytics.ts";
 
 // Frozen offline runs. See docs/final-evaluation.md for first-run provenance.
@@ -24,11 +24,18 @@ export function buildAnalytics(opts: {
   deskSecret: string;
   judgeHash?: string;
   origin?: string;
+  redeem?: (code: string) => Promise<Grant | undefined>;
   resolveTenant: () => Promise<string>;
 }) {
   const app = Fastify({ trustProxy: "127.0.0.1", bodyLimit: 4096 });
   protect(app, opts.origin);
-  authorize(app, opts.deskSecret, !!opts.origin, opts.judgeHash);
+  authorize(
+    app,
+    opts.deskSecret,
+    !!opts.origin,
+    opts.judgeHash,
+    opts.redeem ? { redeem: opts.redeem } : undefined,
+  );
   const metrics = createAnalytics(opts.store);
   for (const [ext, type] of [
     ["html", "text/html"],

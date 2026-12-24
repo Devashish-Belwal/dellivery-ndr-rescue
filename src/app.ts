@@ -336,6 +336,7 @@ export function buildApp({
   deskSecret,
   judgeHash,
   deskOrigin,
+  analyticsOrigin,
   chatOrigin,
   enabled,
   customer,
@@ -350,6 +351,7 @@ export function buildApp({
   deskSecret?: string;
   judgeHash?: string;
   deskOrigin?: string;
+  analyticsOrigin?: string;
   chatOrigin?: string;
   reason?: Reasoner;
   policies?: z.infer<typeof policySchema>;
@@ -370,7 +372,13 @@ export function buildApp({
   protect(app, deskOrigin);
   if (customer) protect(customer, chatOrigin);
   const signOut = deskSecret
-    ? authorize(app, deskSecret, !!deskOrigin, judgeHash)
+    ? authorize(
+        app,
+        deskSecret,
+        !!deskOrigin,
+        judgeHash,
+        analyticsOrigin ? { analyticsOrigin } : undefined,
+      )
     : undefined;
   let switching = () => false;
   const store = new Store(db);
@@ -858,6 +866,7 @@ export function buildApp({
         summaries = await store.projectList(tenant, summaries, summary);
       return {
         role,
+        analyticsEnabled: Boolean(analyticsOrigin && deskSecret),
         chatOrigin: chatOrigin ?? "http://127.0.0.1:3001",
         ...state,
         items: view === "queue" ? summaries : (await read()).map(details),

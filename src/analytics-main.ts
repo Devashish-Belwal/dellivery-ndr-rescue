@@ -15,6 +15,25 @@ const app = buildAnalytics({
   store: new Store(db, "analytics"),
   deskSecret: process.env.DESK_SECRET ?? "",
   judgeHash: process.env.JUDGE_HASH,
+  async redeem(code) {
+    const response = await fetch(
+      "http://127.0.0.1:3000/internal/redeem-analytics",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code }),
+        redirect: "error",
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (!response.ok) return;
+    const grant = (await response.json()) as import("./security.ts").Grant;
+    if (
+      (grant.role === "operator" || grant.role === "judge") &&
+      Number.isFinite(grant.until)
+    )
+      return grant;
+  },
   async resolveTenant() {
     const { rows } = await db.query("SELECT tenant FROM rescue_analytics.demo");
     return rows[0]?.tenant;

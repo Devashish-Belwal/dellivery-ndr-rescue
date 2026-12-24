@@ -46,6 +46,8 @@ $("login").onsubmit = async (e) => {
     $("loginError").textContent = "Desk unavailable. Please retry.";
   }
 };
+$("analytics").onclick = () =>
+  window.open("/desk/open-analytics", "_blank", "noopener,noreferrer");
 $("logout").onclick = async () => {
   await fetch("/desk/logout", { method: "POST" });
   location.reload();
@@ -405,6 +407,7 @@ async function refresh(redraw = false) {
     revision = r.headers.get("etag") || "";
     data = result.items;
     chatOrigin = result.chatOrigin;
+    $("analytics").hidden = !result.analyticsEnabled;
     judge = result.role === "judge";
     document.body.classList.remove("locked");
     void setResetAccess(result.role);

@@ -31,6 +31,7 @@ const app = buildApp({
   reason,
   deskSecret,
   judgeHash: process.env.JUDGE_HASH,
+  analyticsOrigin: process.env.ANALYTICS_ORIGIN,
   deskOrigin,
   chatOrigin,
   policies: policySchema.parse(JSON.parse(process.env.BRAND_POLICIES ?? "{}")),
