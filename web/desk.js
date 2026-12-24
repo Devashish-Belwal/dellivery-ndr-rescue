@@ -513,6 +513,34 @@ for (const id of ["search", "status", "reason"])
     visible = 50;
     render();
   };
+let checkingSession = false;
+async function checkSession() {
+  if (
+    !analyticsOrigin ||
+    checkingSession ||
+    document.body.classList.contains("locked")
+  )
+    return;
+  checkingSession = true;
+  try {
+    const response = await fetch("/desk/session", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (response.status === 401) {
+      document.body.classList.add("locked");
+      location.reload();
+    }
+  } finally {
+    checkingSession = false;
+  }
+}
+const pollSession = () => void checkSession().catch(() => {});
+setInterval(pollSession, 3000);
+window.addEventListener("focus", pollSession);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) pollSession();
+});
 refresh();
 setInterval(() => {
   if (

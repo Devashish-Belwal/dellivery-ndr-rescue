@@ -1,6 +1,6 @@
 # Rescue analytics
 
-Sign in to [Rescue analytics](https://rescue-analytics.dabelwal.online) with the operator or judge password. Both roles get the same read-only report. The **Analytics** button on the delivery desk opens a new tab. A single-use code expires in 30 seconds and is removed from the URL before redemption. The analytics session expires no later than the original desk session’s scheduled expiry. Signing out of the desk revokes linked sessions immediately and also requests sign-out for direct analytics logins in that browser. Open reports check their session every three seconds and when the tab regains focus. Signing out here leaves the desk and customer chat alone.
+Sign in to [Rescue analytics](https://rescue-analytics.dabelwal.online) with the operator or judge password. Both roles get the same read-only report. The **Analytics** button on the delivery desk opens a new tab. A single-use code expires in 30 seconds and is removed from the URL before redemption. The analytics session expires no later than the original desk session’s scheduled expiry. Signing out of the desk revokes linked sessions immediately and also requests sign-out for direct analytics logins in that browser. Open reports check their session every three seconds and when the tab regains focus. Signing out of analytics also signs out the desk in the same browser. Open desk tabs check their session every three seconds and on focus.
 
 ## How to read the report
 

@@ -30,7 +30,7 @@ export function buildAnalytics(opts: {
   resolveTenant: () => Promise<string>;
 }) {
   const app = Fastify({ trustProxy: "127.0.0.1", bodyLimit: 4096 });
-  protect(app, opts.origin, { deskOrigin: opts.deskOrigin });
+  protect(app, opts.origin, opts.deskOrigin);
   if (opts.redeem && !opts.active)
     throw Error("Missing desk session validator");
   authorize(
@@ -50,9 +50,19 @@ export function buildAnalytics(opts: {
   ]) {
     const content = readFileSync(
       new URL("../web/analytics." + ext, import.meta.url),
+      "utf8",
     );
+    const body =
+      ext === "js"
+        ? "const deskOrigin = " +
+          JSON.stringify(
+            opts.deskOrigin ? new URL(opts.deskOrigin).origin : null,
+          ) +
+          ";\n" +
+          content
+        : content;
     app.get(ext === "html" ? "/" : "/analytics." + ext, async (_, res) =>
-      res.type(type + "; charset=utf-8").send(content),
+      res.type(type + "; charset=utf-8").send(body),
     );
   }
   app.get("/desk/session", async (_, res) => res.code(204).send());

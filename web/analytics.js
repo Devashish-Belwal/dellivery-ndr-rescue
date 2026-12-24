@@ -274,8 +274,16 @@ $("login").onsubmit = async (event) => {
 $("logout").onclick = async () => {
   $("logout").disabled = $("refresh").disabled = true;
   try {
-    const response = await request("logout", { method: "POST" });
-    if (!response.ok && response.status !== 401) throw Error();
+    const signOut = async (url) => {
+      const response = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!response.ok && response.status !== 401) throw Error();
+    };
+    if (deskOrigin) await signOut(deskOrigin + "/desk/logout");
+    await signOut("/desk/logout");
     lock();
     $("password").focus();
   } catch {

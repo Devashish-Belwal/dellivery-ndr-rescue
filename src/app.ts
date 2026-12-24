@@ -369,7 +369,7 @@ export function buildApp({
     bodyLimit: 8192,
     trustProxy: deskOrigin ? "127.0.0.1" : false,
   });
-  protect(app, deskOrigin, { analyticsOrigin });
+  protect(app, deskOrigin, analyticsOrigin);
   if (customer) protect(customer, chatOrigin);
   const signOut = deskSecret
     ? authorize(
@@ -380,6 +380,8 @@ export function buildApp({
         analyticsOrigin ? { analyticsOrigin } : undefined,
       )
     : undefined;
+  if (deskSecret)
+    app.get("/desk/session", async (_, res) => res.code(204).send());
   let switching = () => false;
   const store = new Store(db);
   const policy = (brand: string) =>

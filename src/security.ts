@@ -9,10 +9,10 @@ function digest(value: string) {
 export function protect(
   app: FastifyInstance,
   origin?: string,
-  peers?: { analyticsOrigin?: string; deskOrigin?: string },
+  peerOrigin?: string,
 ) {
-  const connections = peers?.analyticsOrigin
-    ? " connect-src 'self' " + new URL(peers.analyticsOrigin).origin + ";"
+  const connections = peerOrigin
+    ? " connect-src 'self' " + new URL(peerOrigin).origin + ";"
     : "";
   app.register(limit, { global: false, cache: 5000 });
   let login: ReturnType<typeof app.createRateLimit>, general: typeof login;
@@ -40,15 +40,15 @@ export function protect(
         .header("Retry-After", String(budget.ttlInSeconds))
         .code(429)
         .send({ error: "Please try later" });
-    // Only the desk may ask the browser to clear a direct analytics login.
+    // Allow the paired dashboard to revoke its session on sign-out.
     if (
-      peers?.deskOrigin &&
-      req.headers.origin === peers.deskOrigin &&
+      peerOrigin &&
+      req.headers.origin === peerOrigin &&
       req.method === "POST" &&
       req.routeOptions.url === "/desk/logout"
     ) {
       res
-        .header("Access-Control-Allow-Origin", peers.deskOrigin)
+        .header("Access-Control-Allow-Origin", peerOrigin)
         .header("Access-Control-Allow-Credentials", "true")
         .header("Vary", "Origin");
       return;
