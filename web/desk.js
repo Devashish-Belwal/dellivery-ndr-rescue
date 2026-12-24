@@ -52,8 +52,7 @@ $("login").onsubmit = async (e) => {
     $("loginError").textContent = "Desk unavailable. Please retry.";
   }
 };
-$("analytics").onclick = () =>
-  window.open("/desk/open-analytics", "_blank", "noopener,noreferrer");
+const tabs = dashboardTabs($("analytics"), "/desk/open-analytics", "Analytics");
 $("logout").onclick = async () => {
   $("logout").disabled = true;
   try {
@@ -436,6 +435,7 @@ async function refresh(redraw = false) {
     data = result.items;
     chatOrigin = result.chatOrigin;
     analyticsOrigin = result.analyticsOrigin;
+    tabs.start(analyticsOrigin);
     $("analytics").hidden = !result.analyticsEnabled;
     judge = result.role === "judge";
     document.body.classList.remove("locked");
@@ -523,6 +523,7 @@ async function checkSession() {
     return;
   checkingSession = true;
   try {
+    tabs.announce();
     const response = await fetch("/desk/session", {
       cache: "no-store",
       signal: AbortSignal.timeout(5000),
@@ -538,6 +539,9 @@ async function checkSession() {
 const pollSession = () => void checkSession().catch(() => {});
 setInterval(pollSession, 3000);
 window.addEventListener("focus", pollSession);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) void refresh();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) pollSession();
 });

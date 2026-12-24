@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
+import { readFileSync } from "node:fs";
 import cookie from "@fastify/cookie";
 import limit from "@fastify/rate-limit";
 import { randomBytes, timingSafeEqual, createHash } from "node:crypto";
@@ -12,7 +13,11 @@ export function protect(
   peerOrigin?: string,
 ) {
   const connections = peerOrigin
-    ? " connect-src 'self' " + new URL(peerOrigin).origin + ";"
+    ? " connect-src 'self' " +
+      new URL(peerOrigin).origin +
+      "; frame-src " +
+      new URL(peerOrigin).origin +
+      ";"
     : "";
   app.register(limit, { global: false, cache: 5000 });
   let login: ReturnType<typeof app.createRateLimit>, general: typeof login;
@@ -59,6 +64,26 @@ export function protect(
     )
       return res.code(403).send();
   });
+}
+export function dashboardTabs(app: FastifyInstance, peerOrigin?: string) {
+  const script = readFileSync(
+    new URL("../web/dashboard-tabs.js", import.meta.url),
+  );
+  app.get("/dashboard-tabs.js", async (_, res) =>
+    res.type("text/javascript").send(script),
+  );
+  if (peerOrigin)
+    app.get("/tab-presence", async (_, res) =>
+      res
+        .header(
+          "Content-Security-Policy",
+          "default-src 'none'; script-src 'self'; frame-ancestors " +
+            new URL(peerOrigin).origin +
+            "; base-uri 'none'",
+        )
+        .type("text/html")
+        .send('<!doctype html><script src="/dashboard-tabs.js"></script>'),
+    );
 }
 export type Role = "judge" | "operator";
 export type Grant = { role: Role; until: number; parent?: string };

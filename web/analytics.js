@@ -183,6 +183,7 @@ function render(d) {
 let generation = 0;
 function lock(message = "") {
   generation++;
+  tabs.stop();
   $("dashboard").hidden = true;
   $("report").replaceChildren();
   $("asOf").textContent = "";
@@ -200,6 +201,7 @@ let checking = false;
 async function checkSession() {
   if (checking || $("dashboard").hidden) return;
   checking = true;
+  tabs.announce();
   const current = generation;
   try {
     const r = await request("session", { signal: AbortSignal.timeout(5000) });
@@ -235,6 +237,7 @@ async function refresh() {
     const data = await response.json();
     if (current !== generation) return;
     render(data);
+    tabs.start(deskOrigin);
     $("gate").hidden = true;
     $("dashboard").hidden = false;
   } catch {
@@ -272,8 +275,7 @@ $("login").onsubmit = async (event) => {
   }
 };
 $("openDesk").hidden = !deskOrigin;
-$("openDesk").onclick = () =>
-  window.open("/desk/open-desk", "_blank", "noopener,noreferrer");
+const tabs = dashboardTabs($("openDesk"), "/desk/open-desk", "Delivery desk");
 $("logout").onclick = async () => {
   $("logout").disabled = $("refresh").disabled = true;
   try {

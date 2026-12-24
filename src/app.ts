@@ -1,5 +1,5 @@
 import { registerReset } from "./reset.ts";
-import { authorize, protect } from "./security.ts";
+import { authorize, protect, dashboardTabs } from "./security.ts";
 import { registerChat } from "./chat.ts";
 import { predict, responses } from "./intent.ts";
 import { parseAddress, addressCopy } from "./address.ts";
@@ -674,6 +674,7 @@ export function buildApp({
     });
   }
   if (demoKey) {
+    dashboardTabs(app, analyticsOrigin);
     let tenant = store.fingerprint(demoKey);
     const read = () => store.list(tenant);
     let summaries: ReturnType<typeof summary>[] = [];

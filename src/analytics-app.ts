@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import { readFileSync } from "node:fs";
 import type { Store } from "./store.ts";
-import { protect, authorize, type Grant } from "./security.ts";
+import { dashboardTabs, protect, authorize, type Grant } from "./security.ts";
 import { createAnalytics } from "./analytics.ts";
 
 // Frozen offline runs. See docs/final-evaluation.md for first-run provenance.
@@ -31,6 +31,7 @@ export function buildAnalytics(opts: {
 }) {
   const app = Fastify({ trustProxy: "127.0.0.1", bodyLimit: 4096 });
   protect(app, opts.origin, opts.deskOrigin);
+  dashboardTabs(app, opts.deskOrigin);
   if (opts.redeem && !opts.active)
     throw Error("Missing desk session validator");
   authorize(
