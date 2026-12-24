@@ -1,6 +1,29 @@
 const $ = (id) => document.getElementById(id);
 let judge = false;
 let chatOrigin = "";
+let resetControl;
+if (sessionStorage.getItem("resetComplete") === "yes") {
+  sessionStorage.removeItem("resetComplete");
+  $("resetMessage").textContent =
+    "Reset complete. 2,000 fresh shipments are ready. Sign in again.";
+  $("resetMessage").hidden = false;
+}
+async function setResetAccess(role) {
+  if (role !== "operator") {
+    resetControl?.remove();
+    resetControl = undefined;
+    return;
+  }
+  if (resetControl) return;
+  try {
+    const { mount } = await import("/desk/reset.js");
+    if (!judge && !resetControl && !document.body.classList.contains("locked"))
+      resetControl = mount();
+  } catch {
+    $("notice").textContent =
+      "Reset control unavailable. Refresh to try again.";
+  }
+}
 $("login").onsubmit = async (e) => {
   e.preventDefault();
   $("loginError").textContent = "";
@@ -384,6 +407,7 @@ async function refresh(redraw = false) {
     chatOrigin = result.chatOrigin;
     judge = result.role === "judge";
     document.body.classList.remove("locked");
+    void setResetAccess(result.role);
     $("live").textContent =
       (judge ? "Judge · " : "") +
       (result.syncError
@@ -461,6 +485,7 @@ refresh();
 setInterval(() => {
   if (
     !document.hidden &&
+    !resetControl?.open() &&
     !busy &&
     !refreshing &&
     !document.body.classList.contains("locked")

@@ -725,7 +725,13 @@ export function buildApp({
         syncError = true;
         console.warn("Sandbox sync delayed");
       });
-    if (signOut)
+    if (signOut) {
+      app.get("/desk/reset.js", async (req, res) => {
+        if (req.deskRole !== "operator") return res.code(403).send();
+        return res
+          .type("text/javascript; charset=utf-8")
+          .send(await readFile("web/reset.js"));
+      });
       switching = registerReset(app, customer, store, {
         current: () => tenant,
         initial,
@@ -740,6 +746,7 @@ export function buildApp({
           signOut();
         },
       });
+    }
     void sync();
     const poll = setInterval(() => {
       void sync();

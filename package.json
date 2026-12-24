@@ -17,6 +17,7 @@
     "integration": "node --env-file=.env --test test/recovery.ts",
     "model": "node scripts/model.mjs",
     "challenge": "node --test test/challenge.ts test/semantic.ts test/multilingual.ts test/final-eval.ts",
+    "reset:copy": "pwsh -NoProfile -File scripts/copy-password.ps1 -ResetToken",
     "desk:copy": "pwsh -NoProfile -File scripts/copy-password.ps1",
     "probe": "node test/holdout.ts"
   },

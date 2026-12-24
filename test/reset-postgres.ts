@@ -219,4 +219,9 @@ test("atomic resets on isolated PostgreSQL preserve evaluator by default and rot
   await assert.rejects(db.query("DELETE FROM rescue.sessions WHERE false"), {
     code: "42501",
   });
+  if (process.env.RESET_BROWSER) {
+    await app.close();
+    const { checkResetUI } = await import("./reset-ui.ts");
+    await checkResetUI(db, password, token, "new4");
+  }
 });

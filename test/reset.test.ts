@@ -33,8 +33,25 @@ test("the reset route is operator-only, requires a separate token and never runs
       payload: { scope: "demo", confirm: "RESET DEMO" },
     });
   assert.equal((await reset("")).statusCode, 401);
-  assert.equal((await reset(await login(judge))).statusCode, 403);
-  assert.equal((await reset(await login(password))).statusCode, 403);
+  const judgeCookie = await login(judge);
+  const operatorCookie = await login(password);
+  assert.equal((await reset(judgeCookie)).statusCode, 403);
+  assert.equal((await reset(operatorCookie)).statusCode, 403);
+  for (const [cookie, expected] of [
+    ["", 401],
+    [judgeCookie, 403],
+    [operatorCookie, 200],
+  ] as const) {
+    const ui = await app.inject({ url: "/desk/reset.js", headers: { cookie } });
+    assert.equal(ui.statusCode, expected);
+    if (expected === 200)
+      assert.match(ui.headers["content-type"] as string, /javascript/);
+  }
+  const denied = await app.inject({
+    url: "/desk/reset",
+    headers: { cookie: judgeCookie, "x-reset-token": "a".repeat(43) },
+  });
+  assert.equal(denied.statusCode, 403);
   const unsafe = buildApp({
     enabled: false,
     demoKey: "test",

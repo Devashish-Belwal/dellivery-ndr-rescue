@@ -25,6 +25,12 @@ Judges can interact with the shared sandbox. Only operators can revoke links. Se
 
 ## Reset the sandbox
 
+After signing in as an operator, choose **Reset** beside **Refresh**. Judges cannot access the control or reset API. Use `npm run reset:copy` on the configured Windows workstation to copy your separate reset token. Paste it into the private field, clear the clipboard, and choose **Review reset**.
+
+Review the record count and scope. **Demo only** preserves grader history. **All Rescue data** includes it. Type `RESET DEMO` or `RESET ALL` exactly as shown and press the confirmation button. Switching scope clears the confirmation. Keep the tab open while the spinner runs. Success returns everyone to sign-in on their next request. If the result is uncertain, check the generation before trying again.
+
+### Command line
+
 Run `npm run reset` for a **read-only preview** of the live desk. It prints the active generation, row counts and unresolved operations. The CLI reads the operator password and a separate RESET_TOKEN from your private .env. Keep these credentials out of browser code, chat, command arguments and screenshots.
 
 | Command                                   | Effect                                                                                                          |
