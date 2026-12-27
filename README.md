@@ -4,7 +4,12 @@ Rescue helps a delivery team handle failed deliveries in English, Hindi, Hinglis
 
 [Two-page discovery brief](docs/discovery.pdf) · [Rubric and evidence](docs/submission.md) · [Architecture](ARCHITECTURE.md) · [20-minute demo](docs/walkthrough.md)
 
-Click **Analytics** on the desk to open [Rescue analytics](https://rescue-analytics.dabelwal.online/) in a new tab without signing in again. Both judges and operators can also sign in directly. Signing out of the desk also signs you out of analytics in that browser. See the [metric definitions and financial assumptions](docs/analytics.md). The read-only report covers the shared demo. Carrier delivery confirmations and realized savings remain unverified.
+## Dashboards
+
+- [Delivery desk](https://rescue.dabelwal.online/) lets judges and operators review shipments, open customer chats, take over conversations and inspect recorded actions.
+- [Rescue analytics](https://rescue-analytics.dabelwal.online/) shows aggregate demo activity, recorded interventions, offline AI evaluation results and a cost calculator. The calculator uses hypothetical deliveries and spend. Verified deliveries and realized savings require carrier and billing evidence. See [metric definitions](docs/analytics.md).
+
+Sign in on either site. **Analytics** and **Delivery desk** open the other dashboard with your current role. Subsequent clicks switch between linked tabs and preserve your view. If you opened the two sites independently, the browser may require you to select the existing tab yourself. Signing out from either dashboard requests sign-out on both sites in that browser. Open tabs check their sessions every three seconds and on focus.
 
 ## Demo
 
@@ -13,23 +18,32 @@ Click **Analytics** on the desk to open [Rescue analytics](https://rescue-analyt
 3. Click **Open customer chat** and allow the new tab. The [customer site](https://rescue-chat.dabelwal.online/) requires a shipment pass from the desk. Opening the bare URL shows a private-link prompt.
 4. Try “tomorrow morning” or “कल सुबह”. If tomorrow is Sunday, request Monday instead. Check the proposed date in IST. Change the slot to “afternoon” and check the revised proposal before replying “yes”. Watch the desk timeline for the TMS outcome. If it says **Verifying**, wait for reconciliation before trying anything else.
 5. On a second open shipment, click **Take over chat**. Send a message from the customer tab and check that the assistant stays silent. Send an approved operator reply from the desk, check the customer tab, then **Resume assistant**.
-6. Review the queue metrics and **Costs**. A scheduled retry still needs delivery verification. Sign out and close both tabs. Customer passes expire separately after 24 hours.
+6. Review the queue metrics and **Costs**. A scheduled retry still needs delivery verification. Sign out of either dashboard and close the customer tab. Customer passes expire separately after 24 hours.
 
-Judges can interact with the shared sandbox. Only operators can revoke links. Sessions last up to eight hours and end on server restart. To enable judge access on another installation, generate a separate random 32-byte password encoded as base64url and set `JUDGE_HASH` to the lowercase SHA-256 hex digest of that password string. Clear the variable and restart to disable judge access. Keep both passwords out of Git.
+Judges can interact with the shared sandbox. Only operators can revoke links or access the reset controls. Reset also requires a separate token. Sessions last up to eight hours and end on server restart. To enable judge access on another installation, generate a separate random 32-byte password encoded as base64url and set `JUDGE_HASH` to the lowercase SHA-256 hex digest of that password string. Clear the variable and restart to disable judge access. Keep both passwords out of Git.
 
 ## Setup
 
-1. Node 24.18+ and npm ci --ignore-scripts.
-2. Copy .env.example to .env. Set DATABASE_URL to a pooled Neon connection with sslmode=require and channel_binding=require. DATA_KEY must contain 32 random bytes as 64 hex characters. Back it up securely. Replacing it makes existing records unreadable.
-3. Get a disposable tenant using POST /v1/sandbox/tenants with a name at the [sandbox](https://d2fx6o52qv8n2b.cloudfront.net/). Set DEMO_KEY to its API key. Set EVAL_ENABLED=true for evaluation routes.
-4. Generate a random DESK_SECRET with at least 32 bytes of entropy and store it in .env. Run npm run model to install the pinned local model, then set LOCAL_MODEL=true. Run npm run migrate followed by npm start. Visit http://127.0.0.1:3000. Keep the process running for timers. On Windows, npm run desk:copy copies DESK_SECRET from .env to the clipboard. Clear the clipboard after pasting. Sign out when finished.
-5. Select an unreachable shipment. Try “tomorrow morning” before a working day. Check the date and reply “yes” to confirm. Take over chat pauses automation and enables operator templates.
+### Local desk and customer chat
+
+1. Install Node.js 24.18 or newer and run `npm ci --ignore-scripts`.
+2. Copy `.env.example` to `.env`. For local HTTP, **remove the lines** for `DESK_ORIGIN`, `CHAT_ORIGIN` and `ANALYTICS_ORIGIN` so the server uses its local defaults. Remove `RESET_TOKEN` unless you supply a valid token before migration. Empty strings override defaults and can cause login or migration failures.
+3. Set `DATABASE_URL` to an isolated pooled Neon connection with `sslmode=require` and `channel_binding=require`. Use a database owner for migrations. Generate 32 random bytes as 64 hex characters for `DATA_KEY`. Back it up securely. Replacing it makes existing records unreadable.
+4. Create a disposable tenant at the [sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) with `POST /v1/sandbox/tenants` and a JSON body such as `{"name":"rescue-local"}`. Set `DEMO_KEY` to the returned `api_key`. Set `EVAL_ENABLED=true` for evaluation routes.
+5. Generate a random `DESK_SECRET` with at least 32 bytes of entropy and store it in `.env`. Run `npm run model` to install the pinned local model, then set `LOCAL_MODEL=true`. Run `npm run migrate` followed by `npm start`. Visit [the local desk](http://127.0.0.1:3000). Keep the process running for timers. On Windows, `npm run desk:copy` copies `DESK_SECRET` from `.env` to the clipboard. Clear the clipboard after pasting. Sign out when finished.
+6. Select an unreachable shipment. Try “tomorrow morning” before a working day. Check the date and reply “yes” to confirm. Take over chat pauses automation and enables operator templates.
+
+### Analytics and HTTPS deployment
+
+The local steps above start the desk on port 3000 and customer chat on 3001. Analytics runs separately on 3002. For the full three-site setup, use three HTTPS origins on the same site behind Caddy. Set `DESK_ORIGIN` and `ANALYTICS_ORIGIN` on both processes, and `CHAT_ORIGIN` on the desk. Use the default ports for dashboard sign-in transfers.
+
+After the main migration, create the dedicated `rescue_analytics` database login and apply [analytics.sql](src/analytics.sql) as the owner. Configure the read-only connection and shared authentication settings in `.env.analytics`, then run `npm run analytics`. See [service configuration](docs/analytics.md#service-configuration) and the [deployment layout](ARCHITECTURE.md#single-instance-deployment-requirements).
 
 ## Reset the sandbox
 
 After signing in as an operator, choose **Reset** beside **Refresh**. Judges cannot access the control or reset API. Use `npm run reset:copy` on the configured Windows workstation to copy your separate reset token. Paste it into the private field, clear the clipboard, and choose **Review reset**.
 
-Review the record count and scope. **Demo only** preserves grader history. **All Rescue data** includes it. Type `RESET DEMO` or `RESET ALL` exactly as shown and press the confirmation button. Switching scope clears the confirmation. Keep the tab open while the spinner runs. Success returns everyone to sign-in on their next request. If the result is uncertain, check the generation before trying again.
+Review the record count and scope. **Demo only** preserves grader history. **All Rescue data** includes it. Type `RESET DEMO` or `RESET ALL` exactly as shown and press the confirmation button. Switching scope clears the confirmation. Keep the tab open while the spinner runs. Success invalidates desk sessions, linked analytics access and old customer passes. Direct analytics logins can refresh to see the new demo. If the result is uncertain, check the generation before trying again.
 
 ### Command line
 
@@ -60,11 +74,13 @@ Allowed actions are reattempt, address, payment-mode and rto. Languages are en, 
 
 ## Verification
 
-Use a **fresh sandbox tenant** for evaluation. The public API rejects the desk's DEMO_KEY and desk conversation IDs. Keep the credentials private.
+Use a **fresh sandbox tenant** for evaluation. The evaluation API rejects the active demo key and demo conversation IDs. After a reset, the active key can differ from the original `DEMO_KEY`. Keep the credentials private.
 
-POST /api/eval/conversations with {"awb":"YOUR_AWB","tms_api_key":"YOUR_KEY"}. Send {"text":"tomorrow morning"} to POST /api/eval/conversations/{conversation_id}/messages. Keep IDs and keys private.
+Send `{"awb":"YOUR_AWB","tms_api_key":"YOUR_KEY"}` to `POST /api/eval/conversations`. Use the returned `conversation_id` to send `{"text":"tomorrow morning"}` to `POST /api/eval/conversations/{conversation_id}/messages`. Keep IDs and keys private.
 
 - npm run check runs strict TypeScript, formatting and synthetic tests.
+- `npm run test:analytics` checks desktop and mobile dashboard behavior using synthetic records. See [browser prerequisites](docs/analytics.md#browser-verification).
+- `npm run test:reset` exercises resets against a temporary local PostgreSQL cluster. See [reset test prerequisites](docs/operations.md#reset-safeguards).
 - npm run integration uses the migrated database and retains synthetic rows. It tests restart recovery and accelerated handoff with a simulated carrier.
 - npm run replay needs .local/pilot/sample_conversations.jsonl from pack v1.1. It checks write timing, route and payload using a fixed Monday. The mock accepts all six-digit PINs. A separate test covers unserved PINs. The runner also checks replies, readbacks, confirmation, safety, timing and handoff. See [evaluation results](docs/evaluation.md).
 - npm run challenge runs 153 checks, including [64 multilingual scenarios](docs/multilingual.md) and [52 additional cases](docs/final-evaluation.md). npm run probe compares first-turn behavior with and without the local model. Both require npm run model.
