@@ -97,4 +97,16 @@ See the [deployment and security review](docs/operations.md) for monitoring, dat
 
 The pilot supports decision-making and sandbox write-back. It has no outbound messaging provider, payment collection or access to final delivery receipts. Shared judge access is intended for fictional sandbox data. Human review is still needed for ambiguous requests, native phrasing and disputed bookings.
 
-Codex assisted with implementation, test design, UI, documentation, deployment and review. A separate Codex evaluator wrote new test inputs before running them. First-pass results and post-fix results are reported separately. The local runtime combines character trigrams, a multilingual MiniLM encoder when enabled, and deterministic policies for actions. No external model receives messages. See [architecture](ARCHITECTURE.md) and [discovery](docs/discovery.md).
+### AI usage log
+
+I used OpenAI Codex throughout the build. I set the priorities, chose the hosting and database setup, specified access rules for judges and operators, and requested changes to the demo workflow. Codex wrote substantial portions of the application and tests, ran checks, deployed releases and drafted documentation. The entries below summarize the work by phase.
+
+- **Discovery and scope.** Codex analyzed the client brief, kickoff transcript and pilot data to identify failure reasons, operating constraints and success measures. The [discovery note](docs/discovery.md) explains which outcomes need carrier evidence.
+- **Conversation and TMS integration.** Codex implemented the multilingual chat, confirmation steps, evaluator routes and PostgreSQL recovery logic. To check what happens when a booking succeeds but its response is lost, the [recovery tests](test/recovery.ts) simulate carrier failures and check for duplicate writes.
+- **Evaluation and corrections.** Codex built the [300-conversation replay](docs/evaluation.md). A separate Codex evaluator prepared fresh synthetic prompts and expected outcomes before running them. First attempts passed 34/40 and 10/12. Codex then revised handling of prepaid requests, Tamil refusals, addresses and time slots. The subsequent 52/52 result measures regression performance on those same cases. See the [failure analysis](docs/final-evaluation.md).
+- **Dashboards and access.** Codex agents worked on the analytics API, interface and browser checks. Codex implemented one-click judge access, dashboard switching and synchronized sign-out. Private browser sessions verified both entry points and tested that judges could view the demo while the server denied reset access. See the [access tests](test/access.test.ts) and [analytics checks](test/analytics-ui.mjs).
+- **Deployment and review.** Codex configured EC2 services, HTTPS and automated deployment, checked the live endpoints and reviewed Git history for credentials. It also drafted the [architecture](ARCHITECTURE.md), [operations guide](docs/operations.md) and [walkthrough](docs/walkthrough.md).
+
+### AI in the running application
+
+The agent uses character trigrams and an optional local multilingual MiniLM encoder to recognize intent. Application code checks the conversation state, validates proposed changes and requires confirmation before booking a new slot. Customer messages stay out of external model APIs. See [semantic routing](ARCHITECTURE.md#semantic-routing).
