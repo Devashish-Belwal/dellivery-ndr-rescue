@@ -1,6 +1,6 @@
 # Delivery recovery architecture
 
-Caddy routes three HTTPS hosts to two Node.js processes on one EC2 instance. The desk and evaluation API share a Fastify listener. Customer chat uses a second listener in the same process and requires a shipment-specific pass. The independent analytics process serves a read-only report. The evaluator supplies a separate sandbox key and can access only evaluator conversations.
+One EC2 instance runs Caddy, two Node.js processes and PostgreSQL 18. Caddy routes three HTTPS hosts to the application listeners. The desk and evaluation API share a Fastify listener. Customer chat uses a second listener in the same process and requires a shipment-specific pass. The independent analytics process serves a read-only report. The evaluator supplies a separate sandbox key and can access only evaluator conversations.
 
 | Public host                        | Loopback port | Process and entry point                                                                                      |
 | ---------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------ |
@@ -16,7 +16,7 @@ flowchart TB
   api --> core["Conversation and policy checks"]
   chat --> core
   core <-->|Intent hint| model["Local multilingual model"]
-  core <-->|Session and operation| db[("Neon PostgreSQL")]
+  core <-->|Session and operation| db[("PostgreSQL 18 on EC2")]
   report["Analytics dashboard"] -->|Session cookie| analytics["Analytics API"]
   analytics <-->|One-time codes and session checks| api
   analytics -->|SELECT| views["Active demo views"]
@@ -26,6 +26,19 @@ flowchart TB
   core -->|PIN lookup or authorized write| carrier
   carrier <-->|Per-key request budget| sandbox["Dellivery sandbox"]
 ```
+
+## PostgreSQL on EC2
+
+The `postgresql@18-main` systemd unit serves the `rescue` database on `127.0.0.1:5432`. Both application services start after PostgreSQL. Caddy handles HTTP traffic only. The [database client](src/db.ts) opens a pool of up to five connections per process, validates the server certificate and enables SCRAM channel binding. The service environments set `NODE_EXTRA_CA_CERTS` before Node.js starts so the client trusts the local certificate.
+
+- `rescue_runtime` reads and writes session rows, reads the active demo state and can invoke the guarded reset function. The database owner runs migrations.
+- `rescue_analytics` reads the current demo through the [analytics views](src/analytics.sql). Each service has its own database credentials.
+
+### Migration and recovery
+
+Production moved from Neon on 27 December 2026. The restore used the encrypted 24 December snapshot of 2,000 demo sessions. All ten stored columns matched the snapshot, and the application authenticated every encrypted payload. The snapshot excluded later conversation changes and separate grader history. The desk resumed synchronization with the live sandbox after the restore.
+
+The database and application share a failure domain. Keep encrypted backups off the instance, including both tables listed under [Demo reset and restart](#demo-reset-and-restart). Retain the encryption key separately. After a restore, check the active demo, decrypt a sample record and compare the desk and analytics counts. Run `rescue-monitor.service` to verify the desk, customer site, login gate and database access.
 
 ## Dashboard access and tab switching
 

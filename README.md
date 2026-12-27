@@ -22,13 +22,17 @@ Sign in on either site. **Analytics** and **Delivery desk** open the other dashb
 
 Judges can interact with the shared sandbox. Only operators can revoke links or access the reset controls. Reset also requires a separate token. Sessions last up to eight hours and end on server restart. To enable judge access on another installation, generate a separate random 32-byte password encoded as base64url and set `JUDGE_HASH` to the lowercase SHA-256 hex digest of that password string. Clear the variable and restart to disable judge access. Keep both passwords out of Git.
 
+## Production database
+
+The live pilot migrated from Neon to PostgreSQL 18 on the same EC2 instance as the application. PostgreSQL listens on `127.0.0.1:5432`. The desk and analytics services use separate database roles and verified TLS connections. See [database deployment and recovery](ARCHITECTURE.md#postgresql-on-ec2) for the restore scope and backup requirements.
+
 ## Setup
 
 ### Local desk and customer chat
 
 1. Install Node.js 24.18 or newer and run `npm ci --ignore-scripts`.
 2. Copy `.env.example` to `.env`. For local HTTP, **remove the lines** for `DESK_ORIGIN`, `CHAT_ORIGIN` and `ANALYTICS_ORIGIN` so the server uses its local defaults. Remove `RESET_TOKEN` unless you supply a valid token before migration. Empty strings override defaults and can cause login or migration failures.
-3. Set `DATABASE_URL` to an isolated pooled Neon connection with `sslmode=require` and `channel_binding=require`. Use a database owner for migrations. Generate 32 random bytes as 64 hex characters for `DATA_KEY`. Back it up securely. Replacing it makes existing records unreadable.
+3. Create an isolated PostgreSQL database with TLS and SCRAM authentication. Production uses PostgreSQL 18. Use a database owner for migrations. Set `DATABASE_URL` to a connection string such as `postgresql://USER:PASSWORD@127.0.0.1:5432/rescue?sslmode=require&channel_binding=require`. The server certificate must cover the host in the URL. For a private certificate, set `NODE_EXTRA_CA_CERTS` in your shell to the trusted PEM file before starting Node.js. Generate 32 random bytes as 64 hex characters for `DATA_KEY`. Back it up securely. Replacing it makes existing records unreadable.
 4. Create a disposable tenant at the [sandbox](https://d2fx6o52qv8n2b.cloudfront.net/) with `POST /v1/sandbox/tenants` and a JSON body such as `{"name":"rescue-local"}`. Set `DEMO_KEY` to the returned `api_key`. Set `EVAL_ENABLED=true` for evaluation routes.
 5. Generate a random `DESK_SECRET` with at least 32 bytes of entropy and store it in `.env`. Run `npm run model` to install the pinned local model, then set `LOCAL_MODEL=true`. Run `npm run migrate` followed by `npm start`. Visit [the local desk](http://127.0.0.1:3000). Keep the process running for timers. On Windows, `npm run desk:copy` copies `DESK_SECRET` from `.env` to the clipboard. Clear the clipboard after pasting. Sign out when finished.
 6. Select an unreachable shipment. Try “tomorrow morning” before a working day. Check the date and reply “yes” to confirm. Take over chat pauses automation and enables operator templates.
