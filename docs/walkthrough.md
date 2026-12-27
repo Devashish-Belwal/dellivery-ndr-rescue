@@ -4,7 +4,7 @@
 
 ## Before sharing your screen
 
-- Sign in to the [delivery desk](https://rescue.dabelwal.online/) privately with the judge password. Allow pop-ups. Keep credentials, terminal history, raw records and private chat URLs off screen.
+- Sign in to the [delivery desk](https://rescue.dabelwal.online/) by choosing **Continue as Judge**. Allow pop-ups. Keep credentials, terminal history, raw records and private chat URLs off screen.
 - Find an **Address issue** in Bengaluru and a separate **Unreachable** shipment. Pick untouched conversations with **Active** or **Human** status. Save the two shipment references privately. For each demo clear the status filter, find the reference again, and click **Resume assistant** if a human owns it.
 - Open [booking tests](../test/booking.test.ts), [architecture](../ARCHITECTURE.md) and [language results](multilingual.md). Rehearse the offline command below from the repository root after installing dependencies. Keep its output ready.
 

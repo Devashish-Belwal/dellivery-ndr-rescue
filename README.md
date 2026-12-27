@@ -4,6 +4,8 @@ Rescue helps a delivery team handle failed deliveries in English, Hindi, Hinglis
 
 [Two-page discovery brief](docs/discovery.pdf) · [Rubric and evidence](docs/submission.md) · [Architecture](ARCHITECTURE.md) · [20-minute demo](docs/walkthrough.md)
 
+**Judge access** — Open the [delivery desk](https://rescue.dabelwal.online/) or [analytics dashboard](https://rescue-analytics.dabelwal.online/) and select **Continue as Judge**. No credentials are required. Anyone with the link can use the shared demo. Operator access requires a password.
+
 ## Dashboards
 
 - [Delivery desk](https://rescue.dabelwal.online/) lets judges and operators review shipments, open customer chats, take over conversations and inspect recorded actions.
@@ -13,14 +15,14 @@ Sign in on either site. **Analytics** and **Delivery desk** open the other dashb
 
 ## Demo
 
-1. Open the [live delivery desk](https://rescue.dabelwal.online/) in a private window. Enter the judge password supplied privately with the submission. No username is required. Look for **Judge** in the header.
+1. Open the [live delivery desk](https://rescue.dabelwal.online/) in a private window. Click **Continue as Judge**. Look for **Judge** in the header.
 2. Filter by **Unreachable**. Select an **Active** shipment, or select a **Human** shipment and click **Resume assistant**. Clear the status filter so the shipment stays visible when its status changes.
 3. Click **Open customer chat** and allow the new tab. The [customer site](https://rescue-chat.dabelwal.online/) requires a shipment pass from the desk. Opening the bare URL shows a private-link prompt.
 4. Try “tomorrow morning” or “कल सुबह”. If tomorrow is Sunday, request Monday instead. Check the proposed date in IST. Change the slot to “afternoon” and check the revised proposal before replying “yes”. Watch the desk timeline for the TMS outcome. If it says **Verifying**, wait for reconciliation before trying anything else.
 5. On a second open shipment, click **Take over chat**. Send a message from the customer tab and check that the assistant stays silent. Send an approved operator reply from the desk, check the customer tab, then **Resume assistant**.
 6. Review the queue metrics and **Costs**. A scheduled retry still needs delivery verification. Sign out of either dashboard and close the customer tab. Customer passes expire separately after 24 hours.
 
-Judges can interact with the shared sandbox. Only operators can revoke links or access the reset controls. Reset also requires a separate token. Sessions last up to eight hours and end on server restart. To enable judge access on another installation, generate a separate random 32-byte password encoded as base64url and set `JUDGE_HASH` to the lowercase SHA-256 hex digest of that password string. Clear the variable and restart to disable judge access. Keep both passwords out of Git.
+Judges can interact with the shared sandbox. Only operators can revoke links or access the reset controls. Reset also requires a separate token. Sessions last up to eight hours and end on server restart. For a public sandbox, set `PUBLIC_JUDGE_ACCESS=true` on both services and restart them. The default is false. For password-only judge access, leave public access off and set `JUDGE_HASH` on both services to the lowercase SHA-256 hex digest of a separate random judge password. Keep credentials out of Git.
 
 ## Production database
 

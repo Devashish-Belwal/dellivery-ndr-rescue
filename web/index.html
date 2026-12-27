@@ -13,7 +13,15 @@
       <form id="login" method="post" action="/desk/login">
         <small>DELLIVERY OPERATIONS</small>
         <h1>Delivery desk</h1>
-        <p>Sign in to manage shipment conversations.</p>
+        <div id="judgeAccess" hidden>
+          <p>
+            Explore the shared sandbox with 2,000 delivery reports. Use
+            fictional details only.
+          </p>
+          <button type="button" id="judgeLogin" class="solid">
+            Continue as Judge
+          </button>
+        </div>
         <div id="resetMessage" role="status" hidden></div>
         <label for="password">Desk password</label>
         <input
@@ -22,7 +30,7 @@
           autocomplete="current-password"
           required
         />
-        <button class="solid">Sign in</button>
+        <button id="passwordLogin" type="submit">Sign in with password</button>
         <p id="loginError" role="alert"></p>
       </form>
     </section>

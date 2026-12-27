@@ -107,6 +107,18 @@ p,
   margin-top: 4px;
   font-size: 13px;
 }
+#judgeAccess {
+  padding-bottom: 22px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #d6e6df;
+}
+#login #judgeLogin {
+  width: 100%;
+  margin-top: 0;
+}
+#login #passwordLogin {
+  margin-top: 14px;
+}
 #login p {
   font-size: 15px;
   margin-bottom: 26px;

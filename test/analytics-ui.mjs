@@ -88,7 +88,7 @@ async function verify(browser, origin, role, password, viewport) {
   const signIn = async (value) => {
     await page.locator("#password").fill(value);
     const response = page.waitForResponse(origin + "/desk/login");
-    await page.locator("#login button").click();
+    await page.locator("#passwordLogin").click();
     return (await response).status();
   };
   const checkLayout = async () => {
@@ -103,7 +103,7 @@ async function verify(browser, origin, role, password, viewport) {
     assert.equal((await context.request.get(report)).status(), 401);
     await page.goto(origin);
     await visible("#password");
-    await page.locator("#login button:enabled").waitFor();
+    await page.locator("#passwordLogin:enabled").waitFor();
     await checkLayout();
     assert.equal(await signIn(randomUUID()), 401);
     await visible("#loginError");

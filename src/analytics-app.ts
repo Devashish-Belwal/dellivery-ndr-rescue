@@ -23,6 +23,7 @@ export function buildAnalytics(opts: {
   store: Store;
   deskSecret: string;
   judgeHash?: string;
+  publicJudge?: boolean;
   origin?: string;
   deskOrigin?: string;
   active?: (parent: string) => Promise<boolean>;
@@ -46,6 +47,7 @@ export function buildAnalytics(opts: {
           deskOrigin: opts.deskOrigin,
         }
       : undefined,
+    opts.publicJudge,
   );
   const metrics = createAnalytics(opts.store);
   for (const [ext, type] of [
@@ -65,7 +67,9 @@ export function buildAnalytics(opts: {
           ) +
           ";\n" +
           content
-        : content;
+        : ext === "html" && opts.publicJudge
+          ? content.replace('id="judgeAccess" hidden', 'id="judgeAccess"')
+          : content;
     app.get(ext === "html" ? "/" : "/analytics." + ext, async (_, res) =>
       res.type(type + "; charset=utf-8").send(body),
     );

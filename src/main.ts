@@ -31,6 +31,7 @@ const app = buildApp({
   reason,
   deskSecret,
   judgeHash: process.env.JUDGE_HASH,
+  publicJudge: process.env.PUBLIC_JUDGE_ACCESS === "true",
   analyticsOrigin: process.env.ANALYTICS_ORIGIN,
   deskOrigin,
   chatOrigin,

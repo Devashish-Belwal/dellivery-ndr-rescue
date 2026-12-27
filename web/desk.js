@@ -30,14 +30,22 @@ async function setResetAccess(role) {
       "Reset control unavailable. Refresh to try again.";
   }
 }
-$("login").onsubmit = async (e) => {
-  e.preventDefault();
+$("judgeLogin").onclick = () => signIn(true);
+$("login").onsubmit = (event) => {
+  event.preventDefault();
+  return signIn(false);
+};
+async function signIn(asJudge) {
+  if ($("passwordLogin").disabled) return;
+  $("judgeLogin").disabled = $("passwordLogin").disabled = true;
   $("loginError").textContent = "";
   try {
     const r = await fetch("/desk/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ password: $("password").value }),
+      body: JSON.stringify(
+        asJudge ? { publicJudge: true } : { password: $("password").value },
+      ),
     });
     $("password").value = "";
     if (!r.ok) {
@@ -50,8 +58,10 @@ $("login").onsubmit = async (e) => {
     await refresh();
   } catch {
     $("loginError").textContent = "Desk unavailable. Please retry.";
+  } finally {
+    $("judgeLogin").disabled = $("passwordLogin").disabled = false;
   }
-};
+}
 const tabs = dashboardTabs($("analytics"), "/desk/open-analytics", "Analytics");
 $("logout").onclick = async () => {
   $("logout").disabled = true;

@@ -469,6 +469,18 @@ body:not(.locked) > #gate,
 #login h1 {
   margin-top: 10px;
 }
+#judgeAccess {
+  padding-bottom: 22px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #d6e6df;
+}
+#login #judgeLogin {
+  width: 100%;
+  margin-top: 0;
+}
+#login #passwordLogin {
+  margin-top: 14px;
+}
 #login p {
   color: #50685e;
   margin: 12px 0 25px;

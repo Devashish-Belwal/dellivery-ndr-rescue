@@ -42,7 +42,7 @@ The database and application share a failure domain. Keep encrypted backups off 
 
 ## Dashboard access and tab switching
 
-[Security middleware](src/security.ts) keeps sessions in memory in each process. Both dashboards accept the operator password or a separate judge password. Each site issues its own host-only, HttpOnly cookie scoped to `/desk`, with SameSite=Strict and Secure on HTTPS. Sessions last up to eight hours. Restarting a process clears its sessions. Sign-in requests are limited to six per IP per minute per process.
+[Security middleware](src/security.ts) keeps sessions in memory in each process. Both dashboards accept the operator password or a separate judge password. With `PUBLIC_JUDGE_ACCESS=true`, **Continue as Judge** creates a judge-only session through the same rate-limited login endpoint. Each site issues its own host-only, HttpOnly cookie scoped to `/desk`, with SameSite=Strict and Secure on HTTPS. Sessions last up to eight hours. Restarting a process clears its sessions. Sign-in requests are limited to six per IP per minute per process.
 
 When a user opens a new dashboard tab through the other site, the source generates a random, single-use code valid for 30 seconds. The destination removes it from the URL fragment and redeems it over loopback. The grant carries the role and expiry. Analytics checks the originating desk session on protected requests. Returning from linked analytics reuses that desk session. A direct analytics login can also establish a desk session.
 

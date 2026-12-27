@@ -122,6 +122,7 @@ export function authorize(
         redeem: (code: string) => Promise<Grant | undefined>;
         active: (parent: string) => Promise<boolean>;
       },
+  publicJudge = false,
 ) {
   if (secret.length < 32)
     throw Error(
@@ -233,7 +234,7 @@ export function authorize(
       const grant = (await response.json()) as Grant;
       if (
         (grant.role !== "operator" && grant.role !== "judge") ||
-        (grant.role === "judge" && !judge) ||
+        (grant.role === "judge" && !judge && !publicJudge) ||
         !Number.isFinite(grant.until) ||
         grant.until <= Date.now()
       )
@@ -259,7 +260,16 @@ export function authorize(
     });
   }
   app.post("/desk/login", async (req, res) => {
-    const value = (req.body as { password?: unknown })?.password;
+    const body = req.body as { publicJudge?: unknown; password?: unknown };
+    if (body?.publicJudge === true) {
+      if (!publicJudge || Object.keys(body).length !== 1)
+        return res.code(401).send({ error: "Judge sign-in unavailable" });
+      return signIn(req, res, {
+        role: "judge",
+        until: Date.now() + 8 * 3600000,
+      });
+    }
+    const value = body?.password;
     const hash = typeof value === "string" ? digest(value) : undefined;
     const role: Role | undefined =
       hash && timingSafeEqual(hash, expected)

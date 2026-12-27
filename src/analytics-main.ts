@@ -15,6 +15,7 @@ const app = buildAnalytics({
   store: new Store(db, "analytics"),
   deskSecret: process.env.DESK_SECRET ?? "",
   judgeHash: process.env.JUDGE_HASH,
+  publicJudge: process.env.PUBLIC_JUDGE_ACCESS === "true",
   deskOrigin: process.env.DESK_ORIGIN,
   async active(parent) {
     const r = await fetch("http://127.0.0.1:3000/internal/analytics-active", {

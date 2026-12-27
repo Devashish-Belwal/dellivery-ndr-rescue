@@ -335,6 +335,7 @@ export function buildApp({
   reason,
   deskSecret,
   judgeHash,
+  publicJudge = false,
   deskOrigin,
   analyticsOrigin,
   chatOrigin,
@@ -350,6 +351,7 @@ export function buildApp({
 }: {
   deskSecret?: string;
   judgeHash?: string;
+  publicJudge?: boolean;
   deskOrigin?: string;
   analyticsOrigin?: string;
   chatOrigin?: string;
@@ -378,6 +380,7 @@ export function buildApp({
         !!deskOrigin,
         judgeHash,
         analyticsOrigin ? { analyticsOrigin } : undefined,
+        publicJudge && !!demoKey,
       )
     : undefined;
   if (deskSecret)
@@ -782,7 +785,16 @@ export function buildApp({
       ["/desk.css", "desk.css", "text/css"],
     ]) {
       app.get(path, async (_, res) =>
-        res.type(mime + "; charset=utf-8").send(await readFile("web/" + file)),
+        res
+          .type(mime + "; charset=utf-8")
+          .send(
+            path === "/" && publicJudge
+              ? (await readFile("web/index.html", "utf8")).replace(
+                  'id="judgeAccess" hidden',
+                  'id="judgeAccess"',
+                )
+              : await readFile("web/" + file),
+          ),
       );
     }
     app.get("/icon/:id", async (req, res) => {

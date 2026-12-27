@@ -196,7 +196,7 @@ const request = (path, options) =>
     signal: AbortSignal.timeout(20000),
     ...options,
   });
-const submit = $("login").querySelector("button");
+const submit = $("passwordLogin");
 let checking = false;
 async function checkSession() {
   if (checking || $("dashboard").hidden) return;
@@ -226,7 +226,11 @@ window.addEventListener("focus", checkSession);
 window.addEventListener("pagehide", () => lock());
 async function refresh() {
   const current = generation;
-  $("refresh").disabled = submit.disabled = $("logout").disabled = true;
+  $("judgeLogin").disabled =
+    $("refresh").disabled =
+    submit.disabled =
+    $("logout").disabled =
+      true;
   $("error").textContent = $("loginError").textContent = "";
   $("refresh").lastChild.textContent = "Refreshing…";
   try {
@@ -245,19 +249,29 @@ async function refresh() {
       "Could not load analytics. Please try again.";
   } finally {
     $("refresh").lastChild.textContent = "Refresh";
-    $("refresh").disabled = submit.disabled = $("logout").disabled = false;
+    $("judgeLogin").disabled =
+      $("refresh").disabled =
+      submit.disabled =
+      $("logout").disabled =
+        false;
   }
 }
-$("login").onsubmit = async (event) => {
+$("judgeLogin").onclick = () => signIn(true);
+$("login").onsubmit = (event) => {
   event.preventDefault();
-  if (submit.disabled) return;
-  submit.disabled = true;
+  return signIn(false);
+};
+async function signIn(asJudge) {
+  if ($("passwordLogin").disabled) return;
+  $("judgeLogin").disabled = $("passwordLogin").disabled = true;
   $("loginError").textContent = "";
   try {
     const response = await request("login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: $("password").value }),
+      body: JSON.stringify(
+        asJudge ? { publicJudge: true } : { password: $("password").value },
+      ),
     });
     if (!response.ok) {
       $("loginError").textContent =
@@ -271,9 +285,9 @@ $("login").onsubmit = async (event) => {
     $("loginError").textContent = "Sign-in unavailable. Please try again.";
   } finally {
     $("password").value = "";
-    submit.disabled = false;
+    $("judgeLogin").disabled = submit.disabled = false;
   }
-};
+}
 $("openDesk").hidden = !deskOrigin;
 const tabs = dashboardTabs($("openDesk"), "/desk/open-desk", "Delivery desk");
 $("logout").onclick = async () => {

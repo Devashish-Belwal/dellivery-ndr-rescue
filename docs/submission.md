@@ -8,7 +8,7 @@ The pilot covers 2,000 sandbox shipments and checks the transport system after u
 
 [Live desk](https://rescue.dabelwal.online/) · [Repository](https://github.com/Devashish-Belwal/dellivery-ndr-rescue) · [Demo steps](../README.md#demo) · [20-minute walkthrough](walkthrough.md)
 
-Use the judge password supplied privately. Open customer chat from the desk. Use fictional details because this is a shared sandbox. A confirmed action changes the sandbox record.
+Select **Continue as Judge** on either dashboard. Open customer chat from the desk. Use fictional details because this is a shared sandbox. A confirmed action changes the sandbox record.
 
 ## Where to verify each criterion
 

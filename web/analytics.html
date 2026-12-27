@@ -54,10 +54,15 @@
         </div>
         <form id="login" method="post" action="/desk/login">
           <h1>Rescue analytics</h1>
-          <p>
-            Sign in with your operator or judge password to view aggregate demo
-            data.
-          </p>
+          <div id="judgeAccess" hidden>
+            <p>
+              Explore recovery metrics and costs for the shared delivery
+              sandbox.
+            </p>
+            <button type="button" id="judgeLogin" class="primary">
+              Continue as Judge
+            </button>
+          </div>
           <label for="password">Desk password</label
           ><input
             id="password"
@@ -65,7 +70,9 @@
             autocomplete="current-password"
             required
           />
-          <button class="primary">Sign in</button>
+          <button id="passwordLogin" type="submit">
+            Sign in with password
+          </button>
           <div role="alert" id="loginError"></div>
         </form>
       </div>

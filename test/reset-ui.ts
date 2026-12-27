@@ -52,7 +52,7 @@ export async function checkResetUI(
     await page.goto(origin);
     const login = async (secret: string) => {
       await page.fill("#password", secret);
-      await page.click("#login button");
+      await page.click("#passwordLogin");
       await page.waitForSelector(".shipment");
     };
     await login(judge);
